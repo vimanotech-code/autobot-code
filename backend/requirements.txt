@@ -1,0 +1,8 @@
+# Versions this project was built and tested against (Python 3.10+)
+fastapi==0.162.5
+uvicorn[standard]==0.54.0
+httpx==0.29.0
+sqlalchemy[asyncio]==2.0.59
+aiosqlite==0.22.1
+cryptography==51.0.1
+pydantic-settings==2.15.0

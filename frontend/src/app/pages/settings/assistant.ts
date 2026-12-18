@@ -1,0 +1,79 @@
+import { Component, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Api, errorText } from '../../core/api';
+import { AgentSettings, Provider } from '../../core/models';
+import { Toasts } from '../../core/ui';
+
+@Component({
+  selector: 'app-assistant',
+  imports: [FormsModule],
+  template: `
+    @if (s(); as v) {
+      <div class="card">
+        <h3>Behaviour</h3>
+        <div class="field" style="margin-top: 14px"><label for="sp">System prompt</label>
+          <textarea id="sp" class="input" rows="6" [ngModel]="v.system_prompt" (ngModelChange)="patch({ system_prompt: $event })"></textarea>
+          <span class="hint">Applied to every chat, including Telegram and WhatsApp. Safety rules for email are added automatically.</span></div>
+        <div class="grid2">
+          <div class="field"><label for="dp">Default provider</label>
+            <select id="dp" class="input" [ngModel]="v.default_provider_id" (ngModelChange)="patch({ default_provider_id: $event })">
+              <option [ngValue]="null">First enabled provider</option>
+              @for (p of providers(); track p.id) { <option [ngValue]="p.id">{{ p.name }}</option> }
+            </select></div>
+          <div class="field"><label for="dm">Default model</label>
+            <input id="dm" class="input mono" [ngModel]="v.default_model" (ngModelChange)="patch({ default_model: $event || null })" placeholder="Provider default" />
+            <span class="hint">Used for Telegram and WhatsApp, and for new web chats.</span></div>
+          <div class="field"><label for="tp">Temperature <span class="hint">(blank = provider default)</span></label>
+            <input id="tp" class="input" type="number" min="0" max="2" step="0.1" [ngModel]="v.temperature" (ngModelChange)="patch({ temperature: $event === '' || $event === null ? null : +$event })" /></div>
+          <div class="field"><label for="mt">Max output tokens</label>
+            <input id="mt" class="input" type="number" min="1" [ngModel]="v.max_tokens" (ngModelChange)="patch({ max_tokens: $event === '' || $event === null ? null : +$event })" /></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Email</h3>
+        <label class="row" style="gap: 10px; margin: 12px 0"><span class="switch"><input type="checkbox" [ngModel]="v.mail_tools_enabled" (ngModelChange)="patch({ mail_tools_enabled: $event })" /><span></span></span>
+          Let the assistant read mail and request sends (sends still need your approval)</label>
+        <label class="row" style="gap: 10px"><span class="switch"><input type="checkbox" [ngModel]="v.notify_new_mail" (ngModelChange)="patch({ notify_new_mail: $event })" /><span></span></span>
+          Notify me of new mail (sender and subject only)</label>
+        @if (v.notify_new_mail) {
+          <div class="grid2" style="margin-top: 14px">
+            <div class="field"><label for="nc">Channel</label>
+              <select id="nc" class="input" [ngModel]="v.notify_channel" (ngModelChange)="patch({ notify_channel: $event })">
+                <option value="telegram">Telegram</option><option value="whatsapp">WhatsApp</option></select></div>
+            <div class="field"><label for="ni">Chat ID</label>
+              <input id="ni" class="input mono" [ngModel]="v.notify_chat_id" (ngModelChange)="patch({ notify_chat_id: $event })" placeholder="Your Telegram user ID or phone number" /></div>
+          </div>
+        }
+      </div>
+
+      <div class="row"><span class="spacer"></span><button class="btn primary" (click)="save()" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save settings' }}</button></div>
+    }
+  `,
+  styles: `h3 { margin: 0; }`,
+})
+export class AssistantPage {
+  private readonly api = inject(Api);
+  private readonly toasts = inject(Toasts);
+  protected readonly s = signal<AgentSettings | null>(null);
+  protected readonly providers = signal<Provider[]>([]);
+  protected readonly saving = signal(false);
+  protected readonly ready = computed(() => !!this.s());
+
+  constructor() {
+    Promise.all([this.api.agentSettings(), this.api.providers()])
+      .then(([s, p]) => { this.s.set(s); this.providers.set(p); })
+      .catch((e) => this.toasts.err(errorText(e)));
+  }
+
+  protected patch(v: Partial<AgentSettings>): void { this.s.update((x) => (x ? { ...x, ...v } : x)); }
+
+  protected async save(): Promise<void> {
+    const v = this.s();
+    if (!v) return;
+    this.saving.set(true);
+    try { this.s.set(await this.api.saveAgentSettings(v)); this.toasts.ok('Settings saved'); }
+    catch (e) { this.toasts.err(errorText(e)); }
+    finally { this.saving.set(false); }
+  }
+}

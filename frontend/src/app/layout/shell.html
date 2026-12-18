@@ -1,0 +1,63 @@
+<div class="app" [class.open]="open()">
+  <aside class="sidebar" aria-label="Conversations">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">◍</span>
+      <span class="name">Autobot</span>
+      <span class="spacer"></span>
+      <button class="icon-btn mobile-only" (click)="open.set(false)" aria-label="Close menu">✕</button>
+    </div>
+
+    <a class="btn new" routerLink="/chat" [class.active]="activeId() === null">＋ New chat</a>
+    <input class="input search" type="search" placeholder="Search chats" aria-label="Search chats"
+           [value]="query()" (input)="query.set($any($event.target).value)" />
+
+    <nav class="list">
+      @for (g of groups(); track g.label) {
+        <div class="group-label">{{ g.label }}</div>
+        @for (c of g.items; track c.id) {
+          <a class="item" [routerLink]="['/chat', c.id]" [class.active]="activeId() === c.id">
+            @if (editing() === c.id) {
+              <input class="input rename" [value]="c.title" autofocus
+                     (click)="$event.preventDefault(); $event.stopPropagation()"
+                     (keydown.enter)="finishRename(c, $any($event.target).value)"
+                     (keydown.escape)="editing.set(null)"
+                     (blur)="finishRename(c, $any($event.target).value)" />
+            } @else {
+              <span class="title">{{ c.title }}</span>
+              @if (channelBadge(c); as b) { <span class="chan">{{ b }}</span> }
+              <span class="actions">
+                <button class="icon-btn sm" (click)="startRename(c, $event)" aria-label="Rename" title="Rename">✎</button>
+                <button class="icon-btn sm" (click)="remove(c, $event)" aria-label="Delete" title="Delete">🗑</button>
+              </span>
+            }
+          </a>
+        }
+      } @empty {
+        <p class="empty hint">{{ query() ? 'No matching chats.' : 'Your conversations will appear here.' }}</p>
+      }
+    </nav>
+
+    <div class="foot">
+      <a class="btn ghost" routerLink="/settings" routerLinkActive="active">⚙ Settings</a>
+      <span class="spacer"></span>
+      <button class="icon-btn" (click)="theming.cycle()" [attr.aria-label]="'Theme: ' + theming.theme()" [title]="'Theme: ' + theming.theme()">{{ themeIcon() }}</button>
+      <button class="icon-btn" (click)="logout()" aria-label="Sign out" title="Sign out">⎋</button>
+    </div>
+  </aside>
+
+  <div class="scrim" (click)="open.set(false)"></div>
+
+  <main class="main">
+    <header class="topbar mobile-only">
+      <button class="icon-btn" (click)="open.set(true)" aria-label="Open menu">☰</button>
+      <span class="name">Autobot</span>
+    </header>
+    <router-outlet />
+  </main>
+</div>
+
+<div class="toasts" aria-live="polite">
+  @for (t of toasts.items(); track t.id) {
+    <div class="toast" [class.err]="t.kind === 'err'">{{ t.text }}</div>
+  }
+</div>
