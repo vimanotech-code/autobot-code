@@ -51,3 +51,8 @@
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, .45); } 70% { box-shadow: 0 0 0 10px rgba(220, 38, 38, 0); } 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); } }
 @media (prefers-reduced-motion: reduce) { .mic.on { animation: none; } }
 .voice-status { color: var(--accent); }
+
+.web { flex: none; height: 32px; margin-bottom: 2px; padding: 0 10px; border-radius: 99px; border: 1px solid var(--border); background: transparent; color: var(--muted); cursor: pointer; font-size: 13px; display: inline-flex; align-items: center; gap: 4px; }
+.web:hover { color: var(--text); background: var(--hover); }
+.web.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.web-hint { color: var(--accent); }

@@ -5,6 +5,7 @@ export interface ChatRequest {
   content: string;
   provider_id?: number | null;
   model?: string | null;
+  web_enabled?: boolean;
 }
 
 /**

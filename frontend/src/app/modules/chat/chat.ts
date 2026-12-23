@@ -13,11 +13,12 @@ import { Voice } from '../voice/voice';
 import { ChatApi } from './api';
 import { streamChat } from './chat-stream';
 import { Conversations } from './conversations';
-import { ChatEvent, StoredMessage } from './models';
+import { BrowserView } from './browser-view';
+import { BrowserStep, ChatEvent, StoredMessage } from './models';
 
 type Part =
   | { type: 'text'; text: string }
-  | { type: 'tool'; id: string; name: string; args: Record<string, unknown>; result?: string };
+  | { type: 'tool'; id: string; name: string; args: Record<string, unknown>; result?: string; live?: BrowserStep[] };
 interface Turn { key: number; role: 'user' | 'assistant'; parts: Part[]; }
 
 const PICK_KEY = 'autobot.pick';
@@ -30,7 +31,7 @@ const SUGGESTIONS = [
 
 @Component({
   selector: 'app-chat',
-  imports: [FormsModule, RouterLink, MarkdownPipe],
+  imports: [FormsModule, RouterLink, MarkdownPipe, BrowserView],
   templateUrl: './chat.html',
   styleUrl: './chat.scss',
 })
@@ -56,6 +57,8 @@ export class Chat {
   protected readonly draft = signal('');
   protected readonly error = signal('');
   protected readonly approvals = signal<Approval[]>([]);
+  /** This chat's web switch: browsing tools are offered to the model only when it is on. */
+  protected readonly webEnabled = signal(false);
 
   protected readonly providers = signal<Provider[]>([]);
   protected readonly providersLoaded = signal(false);
@@ -132,6 +135,7 @@ export class Chat {
     this.error.set('');
     this.convId.set(id);
     this.turns.set([]);
+    this.webEnabled.set(false);
     this.stick = true;
     if (id === null) {
       queueMicrotask(() => this.box()?.nativeElement.focus());
@@ -142,6 +146,7 @@ export class Chat {
       const c = await this.api.conversation(id);
       this.turns.set(this.toTurns(c.messages));
       if (c.provider_id && c.model) { this.providerId.set(c.provider_id); this.model.set(c.model); }
+      this.webEnabled.set(!!c.web_enabled);
       this.refreshApprovals();
     } catch (e) {
       this.error.set(errorText(e));
@@ -252,7 +257,7 @@ export class Chat {
     this.abort = new AbortController();
     try {
       await streamChat(
-        { conversation_id: this.convId(), content: text, provider_id: this.providerId(), model: this.model() },
+        { conversation_id: this.convId(), content: text, provider_id: this.providerId(), model: this.model(), web_enabled: this.webEnabled() },
         this.auth.token() ?? '', this.abort.signal, (ev) => this.onEvent(ev));
     } catch (e) {
       if ((e as Error).name !== 'AbortError') this.error.set((e as Error).message);
@@ -269,6 +274,21 @@ export class Chat {
   protected stop(): void {
     this.userStopped = true;
     this.abort?.abort();
+  }
+
+  // ---- web ----
+  protected async toggleWeb(): Promise<void> {
+    const on = !this.webEnabled();
+    this.webEnabled.set(on);
+    const id = this.convId();
+    if (id === null) return; // a new chat sends the switch with its first message
+    try {
+      await this.api.setWeb(id, on);
+      this.toasts.ok(on ? 'Web search is on for this chat' : 'Web search is off for this chat');
+    } catch (e) {
+      this.webEnabled.set(!on);
+      this.error.set(errorText(e));
+    }
   }
 
   // ---- voice ----
@@ -341,6 +361,20 @@ export class Chat {
           if (i >= 0) parts[i] = { ...(parts[i] as Extract<Part, { type: 'tool' }>), result: ev.content };
         });
         break;
+      case 'browser': {
+        const { type: _t, call_id, ...step } = ev;
+        this.updateAssistant((parts) => {
+          const i = parts.findIndex((p) => p.type === 'tool' && p.id === call_id);
+          if (i < 0) return;
+          const part = parts[i] as Extract<Part, { type: 'tool' }>;
+          const live = [...(part.live ?? [])];
+          const j = live.findIndex((x) => x.n === step.n);
+          // a step that is updated (running -> done) keeps its earlier screenshot/url unless it brings new ones
+          if (j >= 0) live[j] = { ...live[j], ...step }; else live.push(step);
+          parts[i] = { ...part, live };
+        });
+        break;
+      }
       case 'approval':
         this.refreshApprovals();
         break;

@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     max_agent_steps: int = 8
     history_messages: int = 40
     frontend_dist: Path | None = None
+    # Web search: show the real Chrome window on this machine (AUTOBOT_BROWSER_HEADED=true) and how many result pages to read.
+    browser_headed: bool = False
+    web_search_pages: int = 2
 
     def ensure_dirs(self) -> None:
         self.data_dir.mkdir(parents=True, exist_ok=True)

@@ -9,6 +9,7 @@
 | Node.js | **>= 22** | Building / developing the Angular frontend (not needed to run an already built `frontend/dist`) |
 | npm | 11.x (`packageManager: npm@11.21.3`) | Frontend dependencies |
 | bash, curl | any | `start.sh` / `dev.sh` |
+| Google Chrome (or Playwright Chromium) | any current | Web search/browsing in chat. Without Chrome run `backend/.venv/bin/playwright install chromium` once. |
 
 Check what you have:
 

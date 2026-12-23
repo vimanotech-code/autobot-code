@@ -10,3 +10,8 @@ export function chatMatcher(segments: UrlSegment[]): UrlMatchResult | null {
 export const routes: Routes = [
   { matcher: chatMatcher, loadComponent: () => import('./chat').then((m) => m.Chat) },
 ];
+
+/** Child routes of /settings contributed by the chat module. */
+export const settingsRoutes: Routes = [
+  { path: 'web', loadComponent: () => import('./web-settings').then((m) => m.WebSettingsPage) },
+];

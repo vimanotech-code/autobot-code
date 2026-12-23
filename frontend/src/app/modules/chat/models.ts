@@ -1,7 +1,7 @@
 import { Approval } from '../approvals/models';
 
 export interface ConversationSummary {
-  id: number; title: string; channel: string; provider_id: number | null; model: string | null; updated_at: string;
+  id: number; title: string; channel: string; provider_id: number | null; model: string | null; web_enabled: boolean; updated_at: string;
 }
 export interface ToolCall { id: string; name: string; arguments: Record<string, unknown>; }
 export interface StoredMessage {
@@ -17,5 +17,24 @@ export type ChatEvent =
   | { type: 'tool_call'; id: string; name: string; arguments: Record<string, unknown> }
   | { type: 'tool_result'; id: string; name: string; content: string }
   | { type: 'approval'; id: number; action: string; payload: Approval['payload'] }
+  | ({ type: 'browser'; call_id: string } & BrowserStep)
   | { type: 'done'; message_id: number | null }
   | { type: 'error'; message: string };
+
+/** One step of the assistant's browser, streamed live while web_search / web_open / web_action run. */
+export interface BrowserStep {
+  n: number; step: string; status: 'running' | 'done' | 'error' | 'blocked';
+  url?: string; shot?: string; results?: { title: string; url: string }[];
+}
+
+export interface WebSettings {
+  engine: string; custom_url: string; fallback: boolean; safe_search: string; locale: string;
+  pages_to_read: number; show_window: boolean;
+}
+export interface WebSettingsInfo {
+  settings: WebSettings; available: boolean; engines: { id: string; label: string }[];
+  locales: string[]; safe_levels: string[];
+}
+export interface WebTestResult {
+  ok: boolean; message: string; seconds?: number; results: { title: string; url: string }[]; tried?: string[];
+}

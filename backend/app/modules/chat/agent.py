@@ -14,7 +14,7 @@ from ..llm.base import ChatMessage, Done, LLMError, TextDelta, ToolCall, ToolCal
 from ..llm.models import Provider
 from ..llm.registry import build_client
 from .models import Conversation, Message
-from .tools import available_tools, execute_tool
+from .tools import ToolResult, available_tools, execute_tool
 
 CHANNEL_HINTS = {
     "telegram": "You are replying inside Telegram. Use short plain text; avoid markdown tables.",
@@ -70,7 +70,7 @@ async def run_agent(ctx: Ctx, conversation_id: int, *, provider_id: int | None =
         yield {"type": "error", "message": str(exc)}
         return
 
-    tools, addendum = await available_tools(ctx, s)
+    tools, addendum = await available_tools(ctx, s, bool(conv.web_enabled))
     system = "\n\n".join(x for x in [s["system_prompt"], CHANNEL_HINTS.get(conv.channel), addendum] if x)
 
     for _ in range(ctx.settings.max_agent_steps):
@@ -107,7 +107,12 @@ async def run_agent(ctx: Ctx, conversation_id: int, *, provider_id: int | None =
 
         for call in calls:
             yield {"type": "tool_call", "id": call.id, "name": call.name, "arguments": call.arguments}
-            result = await execute_tool(ctx, call, conversation_id)
+            result = None
+            async for item in _run_tool_live(ctx, call, conversation_id):
+                if isinstance(item, ToolResult):
+                    result = item
+                else:
+                    yield item  # live progress, e.g. browser steps with screenshots
             async with ctx.sessionmaker() as db:
                 db.add(Message(conversation_id=conversation_id, role="tool", content=result.text,
                                tool_call_id=call.id, tool_name=call.name))
@@ -120,6 +125,26 @@ async def run_agent(ctx: Ctx, conversation_id: int, *, provider_id: int | None =
                 yield {"type": "approval", "id": result.approval_id, "action": call.name,
                        "payload": result.approval_payload}
     yield {"type": "error", "message": f"Stopped after {ctx.settings.max_agent_steps} tool steps."}
+
+
+async def _run_tool_live(ctx: Ctx, call: ToolCall, conversation_id: int):
+    """Run a tool in the background and yield its progress events as they happen, then its ToolResult."""
+    queue: asyncio.Queue[dict] = asyncio.Queue()
+
+    async def emit(ev: dict) -> None:
+        await queue.put({**ev, "type": "browser", "call_id": call.id})
+
+    task = asyncio.create_task(execute_tool(ctx, call, conversation_id, emit))
+    try:
+        while not task.done() or not queue.empty():
+            try:
+                yield await asyncio.wait_for(queue.get(), 0.25)
+            except asyncio.TimeoutError:
+                pass
+        yield task.result()
+    finally:
+        if not task.done():  # the client pressed Stop: stop the tool too
+            task.cancel()
 
 
 async def _save_assistant(ctx: Ctx, conv_id: int, text: str, calls: list[ToolCall]) -> int | None:

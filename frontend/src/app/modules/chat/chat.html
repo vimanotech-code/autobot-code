@@ -59,6 +59,9 @@
             @if (p.type === 'text') {
               <div class="md" [innerHTML]="p.text | markdown"></div>
             } @else {
+              @if (p.live?.length) {
+                <app-browser-view [steps]="p.live!" [running]="p.result === undefined && streaming() && last" />
+              }
               <details class="tool">
                 <summary>
                   <span class="gear" [class.spin]="p.result === undefined && streaming() && last">⚙</span>
@@ -100,6 +103,10 @@
     <textarea #box rows="1" class="box" placeholder="Message Autobot…" aria-label="Message"
               [ngModel]="draft()" (ngModelChange)="draft.set($event); grow()" name="draft"
               (keydown)="onKey($event)"></textarea>
+    <button type="button" class="web" [class.on]="webEnabled()" (click)="toggleWeb()" [attr.aria-pressed]="webEnabled()"
+            [title]="webEnabled() ? 'Web search is on for this chat: the assistant can search and browse' : 'Turn on web search for this chat'">
+      🌐 <span>Web</span>
+    </button>
     @if (voice.canListen) {
       <button type="button" class="mic" [class.on]="voiceMode()" (click)="toggleVoice()"
               [attr.aria-pressed]="voiceMode()" [attr.aria-label]="voiceMode() ? 'Stop voice mode' : 'Start voice mode'"
@@ -114,5 +121,6 @@
     }
   </div>
   @if (voiceStatus()) { <p class="hint foot voice-status" role="status">🎙 {{ voiceStatus() }} (click the mic to stop)</p> }
+  @if (webEnabled()) { <p class="hint foot web-hint">🌐 Web is on: the assistant may search and browse; you will see its browser live. Logins and payments are left to you.</p> }
   <p class="hint foot">Enter to send, Shift+Enter for a new line. Outgoing email always needs your approval.</p>
 </form>

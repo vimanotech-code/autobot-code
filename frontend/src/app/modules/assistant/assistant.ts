@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { errorText } from '../../core/rest';
 import { Toasts } from '../../core/ui';
 import { LlmApi } from '../llm/api';
@@ -9,7 +10,7 @@ import { AgentSettings } from './models';
 
 @Component({
   selector: 'app-assistant',
-  imports: [FormsModule],
+  imports: [FormsModule, RouterLink],
   template: `
     @if (s(); as v) {
       <div class="card">
@@ -31,6 +32,13 @@ import { AgentSettings } from './models';
           <div class="field"><label for="mt">Max output tokens</label>
             <input id="mt" class="input" type="number" min="1" [ngModel]="v.max_tokens" (ngModelChange)="patch({ max_tokens: $event === '' || $event === null ? null : +$event })" /></div>
         </div>
+      </div>
+
+      <div class="card">
+        <h3>Web</h3>
+        <label class="row" style="gap: 10px; margin: 12px 0 4px"><span class="switch"><input type="checkbox" [ngModel]="v.web_tools_enabled" (ngModelChange)="patch({ web_tools_enabled: $event })" /><span></span></span>
+          Allow web search and browsing in chats that switch on 🌐 Web</label>
+        <p class="hint" style="margin: 0">Uses a real Chrome browser you can watch in the chat. Logins, payments, purchases and form submissions are never done for you; the assistant guides you through them instead. Search engine and options: <a routerLink="/settings/web">Web search settings</a>.</p>
       </div>
 
       <div class="card">

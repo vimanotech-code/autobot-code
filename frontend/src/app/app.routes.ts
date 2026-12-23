@@ -4,7 +4,7 @@ import { Shell } from './layout/shell';
 import { routes as approvals } from './modules/approvals/routes';
 import { routes as assistant } from './modules/assistant/routes';
 import { routes as channels } from './modules/channels/routes';
-import { routes as chat } from './modules/chat/routes';
+import { routes as chat, settingsRoutes as chatSettings } from './modules/chat/routes';
 import { routes as llm } from './modules/llm/routes';
 import { routes as mail } from './modules/mail/routes';
 
@@ -23,7 +23,7 @@ export const routes: Routes = [
         loadComponent: () => import('./layout/settings').then((m) => m.Settings),
         children: [
           { path: '', pathMatch: 'full', redirectTo: 'providers' },
-          ...llm, ...channels, ...mail, ...assistant, ...approvals,
+          ...llm, ...channels, ...mail, ...assistant, ...chatSettings, ...approvals,
         ],
       },
     ],

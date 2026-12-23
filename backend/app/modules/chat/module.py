@@ -7,3 +7,23 @@ routers = [router]
 
 def register(ctx) -> None:
     pass
+
+
+async def start(ctx) -> list:
+    await _migrate(ctx)
+    return []
+
+
+async def _migrate(ctx) -> None:
+    """create_all() never alters existing tables: add columns introduced after a database was created."""
+    from sqlalchemy import text
+    async with ctx.sessionmaker() as db:
+        cols = {r[1] for r in (await db.execute(text("PRAGMA table_info(conversations)"))).all()}
+        if "web_enabled" not in cols:
+            await db.execute(text("ALTER TABLE conversations ADD COLUMN web_enabled BOOLEAN NOT NULL DEFAULT 0"))
+            await db.commit()
+
+
+async def stop(ctx, tasks: list) -> None:
+    from .browser import close_all
+    await close_all(ctx)  # close any open browser sessions

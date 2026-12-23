@@ -19,7 +19,7 @@ from .security import Vault
 DEFAULT_SYSTEM_PROMPT = (
     "You are Autobot, a helpful personal automation assistant. Be concise and accurate. "
     "You can reach the user through a web chat, Telegram and WhatsApp, and you may be able to "
-    "read and send email through connected mailboxes using tools."
+    "read and send email through connected mailboxes and search and browse the web using tools."
 )
 
 AGENT_DEFAULTS: dict[str, Any] = {
@@ -29,6 +29,7 @@ AGENT_DEFAULTS: dict[str, Any] = {
     "temperature": None,
     "max_tokens": 4096,
     "mail_tools_enabled": True,
+    "web_tools_enabled": True,
     "notify_new_mail": False,
     "notify_channel": "telegram",
     "notify_chat_id": "",
@@ -46,6 +47,7 @@ class Ctx:
     channels: Any = None  # set by the channels module (ChannelManager); kernel must not import feature modules
     oauth_states: dict[str, dict] = field(default_factory=dict)
     seen_messages: "OrderedDict[str, None]" = field(default_factory=OrderedDict)  # webhook retry dedupe
+    state: dict[str, Any] = field(default_factory=dict)  # runtime state of feature modules, keyed "<module>.<name>"
 
     async def get_setting(self, key: str, default: dict | None = None) -> dict:
         async with self.sessionmaker() as db:

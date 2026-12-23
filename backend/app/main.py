@@ -43,11 +43,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
-        tasks = await channels.start(ctx)
+        started = [(m, await m.start(ctx)) for m in MODULES if hasattr(m, "start")]
         if generated:
             print(f"\n  Admin token (also saved in {settings.data_dir}/admin_token):\n  {token}\n", flush=True)
         yield
-        await channels.stop(ctx, tasks)
+        for m, tasks in reversed(started):
+            await m.stop(ctx, tasks)
         await http.aclose()
         await engine.dispose()
 

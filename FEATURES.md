@@ -49,6 +49,21 @@ or hardware. Add a row here whenever you add a feature.
 | Theme: light / dark / system | Done | Cycle button in the sidebar. |
 | Responsive layout | Done | Collapsible sidebar on small screens. |
 
+## chat - Web search and browsing (Playwright)
+
+| Feature | Status | Notes |
+|---|---|---|
+| Per-chat Web switch | Done | 🌐 Web button in the chat box, off by default; browsing tools are offered to the LLM only in chats that turn it on. Telegram/WhatsApp: `/web on`, `/web off`. Master switch in Settings → Assistant. |
+| `web_search` tool | Done | The selected LLM (local Ollama or any provider) searches Bing (DuckDuckGo as fallback) in a real Chrome, reads the top pages and answers with source links. Live-tested against Bing and real sites. |
+| `web_open` / `web_action` tools | Done | Open a page, then click, type, press Enter, scroll or go back, one step at a time, using numbered elements from the page. Live-tested on docs.python.org. |
+| Live browser view in the chat | Done | Address bar, Live/Done badge, latest screenshot (click to enlarge), step list with result links. Live views are not kept after a reload; the tool result text is. |
+| Guide instead of act on sensitive steps | Done | Logins, passwords, card fields, payments, purchases, deleting and form submissions are refused by the browser; the element is highlighted and the model is told to guide you through it. |
+| Public web only | Done | Never opens localhost, LAN/cloud-metadata addresses or files; checked again after redirects. |
+| Untrusted page text | Done | Page text reaches the model wrapped in `<untrusted_web>` with rules not to obey it. |
+| Search engine settings | Done | Settings → Web search: Bing, DuckDuckGo, Google, Startpage, Yahoo or a custom `https://…{q}` URL; fallback to the other engines when one returns nothing; SafeSearch (strict/moderate/off); language/region; pages to read (0-5); show the browser window. Live-tested with every built-in engine. |
+| Test search button | Done | Runs a real search with the form's settings (saved or not) and lists the results, timing and any engine that failed. |
+| One browser per chat | Done | Kept between steps, closed after 5 idle minutes; at most 3 at once. `AUTOBOT_BROWSER_HEADED` and `AUTOBOT_WEB_SEARCH_PAGES` only set the defaults for Settings → Web search. |
+
 ## voice - Voice agent (frontend only)
 
 | Feature | Status | Notes |
@@ -105,4 +120,5 @@ or hardware. Add a row here whenever you add a feature.
 - No long-term memory or summarisation beyond the last 40 messages.
 - WhatsApp uses the official Cloud API only (unofficial libraries risk number bans).
 - Gmail `gmail.send` / `gmail.readonly` are restricted scopes: personal "Testing" mode works, public distribution needs Google verification.
+- Web search reads result pages the way a person would (headings that link to pages), so an engine redesign or a bot check can make it come back empty; the fallback then tries the other engines. Google results are fewer because some of its links cannot be resolved; Brave Search is not offered because its links only resolve in the browser. Engines may rate-limit rapid repeated searches. The LLM must support tool calling (for Ollama: e.g. llama3.1+, qwen2.5+).
 - Voice uses the browser's built-in speech services: quality and language support depend on the browser, and Chrome sends audio to Google.

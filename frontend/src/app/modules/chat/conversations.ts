@@ -15,7 +15,7 @@ export class Conversations {
   touch(id: number, title: string): void {
     this.list.update((l) => {
       const existing = l.find((c) => c.id === id);
-      const updated = { ...(existing ?? ({ id, channel: 'web', provider_id: null, model: null } as ConversationSummary)), title, updated_at: new Date().toISOString() };
+      const updated = { ...(existing ?? ({ id, channel: 'web', provider_id: null, model: null, web_enabled: false } as ConversationSummary)), title, updated_at: new Date().toISOString() };
       return [updated, ...l.filter((c) => c.id !== id)];
     });
   }

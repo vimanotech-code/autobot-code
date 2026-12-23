@@ -31,6 +31,7 @@ export class Settings {
     { path: 'channels', label: 'Channels' },
     { path: 'mail', label: 'Mail' },
     { path: 'assistant', label: 'Assistant' },
+    { path: 'web', label: 'Web search' },
     { path: 'approvals', label: 'Approvals' },
   ];
 }

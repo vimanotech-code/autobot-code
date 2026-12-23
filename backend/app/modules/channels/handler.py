@@ -17,7 +17,7 @@ from .models import ChannelConfig
 log = logging.getLogger("autobot.channels")
 _locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
-HELP = ("Commands:\n/new - start a fresh conversation\n/approve <id> - approve a pending action\n"
+HELP = ("Commands:\n/new - start a fresh conversation\n/web on|off - let this chat search and browse the web\n/approve <id> - approve a pending action\n"
         "/reject <id> - reject it\n/whoami - show your sender id")
 
 
@@ -63,6 +63,15 @@ async def handle_inbound(ctx: Ctx, adapter, chat_id: str, sender_id: str, name: 
     if cmd == "/new":
         await _get_or_create_conv(ctx, kind, chat_id, new=True)
         return await adapter.send_text(chat_id, "Started a new conversation.")
+    if cmd == "/web":
+        on = arg.strip().lower() in ("on", "yes", "1", "enable")
+        if arg.strip().lower() not in ("on", "off", "yes", "no", "1", "0", "enable", "disable"):
+            return await adapter.send_text(chat_id, "Usage: /web on  or  /web off")
+        conv_id = await _get_or_create_conv(ctx, kind, chat_id)
+        async with ctx.sessionmaker() as db:
+            (await db.get(Conversation, conv_id)).web_enabled = on
+            await db.commit()
+        return await adapter.send_text(chat_id, "Web search is on for this chat." if on else "Web search is off for this chat.")
     if cmd in ("/approve", "/reject"):
         try:
             ap = await decide_approval(ctx, int(arg.strip().lstrip("#")), cmd == "/approve")

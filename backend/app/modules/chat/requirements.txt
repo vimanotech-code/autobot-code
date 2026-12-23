@@ -1,1 +1,3 @@
-# chat module: needs nothing beyond the kernel's requirements
+# chat module: the browser for web_search / web_open / web_action (uses installed Google Chrome, or
+# run `playwright install chromium` once). Everything else comes from the kernel's requirements.
+playwright==1.66.1
