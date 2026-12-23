@@ -1,0 +1,2 @@
+# llm module: HTTP client for its external APIs (on top of the kernel's requirements)
+httpx==0.29.0

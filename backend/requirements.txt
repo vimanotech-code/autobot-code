@@ -1,8 +1,8 @@
-# Versions this project was built and tested against (Python 3.10+)
-fastapi==0.162.5
-uvicorn[standard]==0.54.0
-httpx==0.29.0
-sqlalchemy[asyncio]==2.0.59
-aiosqlite==0.22.1
-cryptography==51.0.1
-pydantic-settings==2.15.0
+# Versions this project was built and tested against (Python 3.10+).
+# Each module declares its own third-party packages; this file installs them all.
+-r app/kernel/requirements.txt
+-r app/modules/llm/requirements.txt
+-r app/modules/mail/requirements.txt
+-r app/modules/approvals/requirements.txt
+-r app/modules/chat/requirements.txt
+-r app/modules/channels/requirements.txt

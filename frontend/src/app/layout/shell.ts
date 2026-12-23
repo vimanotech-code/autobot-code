@@ -2,9 +2,9 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { Auth } from '../core/auth';
-import { Conversations } from '../core/conversations';
-import { ConversationSummary } from '../core/models';
 import { Theming, Toasts } from '../core/ui';
+import { Conversations } from '../modules/chat/conversations';
+import { ConversationSummary } from '../modules/chat/models';
 
 interface Group { label: string; items: ConversationSummary[]; }
 

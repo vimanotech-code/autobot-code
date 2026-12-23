@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -11,13 +10,20 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from .channels.manager import ChannelManager
-from .config import Settings, resolve_admin_token
-from .context import Ctx
-from .mail.poller import run_poller
-from .models import Base
-from .routers import admin, chat, public
-from .security import Vault
+from .kernel import router as kernel_router
+from .kernel.config import Settings, resolve_admin_token
+from .kernel.context import Ctx
+from .kernel.db import Base
+from .kernel.security import Vault
+from .modules.approvals import module as approvals
+from .modules.channels import module as channels
+from .modules.chat import module as chat
+from .modules.llm import module as llm
+from .modules.mail import module as mail
+
+# Feature modules, in router-registration order (channels must precede approvals; see channels/module.py).
+# Every module is self-contained; they only meet here and through ctx.events.
+MODULES = [llm, mail, channels, approvals, chat]
 
 log = logging.getLogger("autobot")
 
@@ -30,19 +36,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     http = httpx.AsyncClient(timeout=httpx.Timeout(300, connect=10))
     ctx = Ctx(settings=settings, vault=Vault.from_settings(settings),
               sessionmaker=async_sessionmaker(engine, expire_on_commit=False), http=http, admin_token=token)
-    ctx.channels = ChannelManager(ctx)
+    for m in MODULES:
+        m.register(ctx)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
-        await ctx.channels.reload()
-        poller = asyncio.create_task(run_poller(ctx))
+        tasks = await channels.start(ctx)
         if generated:
             print(f"\n  Admin token (also saved in {settings.data_dir}/admin_token):\n  {token}\n", flush=True)
         yield
-        poller.cancel()
-        await ctx.channels.stop()
+        await channels.stop(ctx, tasks)
         await http.aclose()
         await engine.dispose()
 
@@ -50,9 +55,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.ctx = ctx
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["*"],
                        allow_headers=["*"])
-    app.include_router(public.router)
-    app.include_router(admin.router)
-    app.include_router(chat.router)
+    app.include_router(kernel_router.router)
+    for m in MODULES:
+        for r in m.routers:
+            app.include_router(r)
 
     @app.get("/api/health")
     async def health():

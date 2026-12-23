@@ -1,0 +1,1 @@
+# chat module: needs nothing beyond the kernel's requirements

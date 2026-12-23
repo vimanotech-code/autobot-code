@@ -17,7 +17,8 @@ Google Gemini, xAI Grok, OpenRouter, a local Ollama, or any OpenAI-compatible se
 
 Port 8000 busy? `PORT=8765 ./start.sh`. For development with hot reload run `./dev.sh`
 (API on :8000, Angular on :4200; the dev server proxies `/api` and `/webhooks`).
-Tests: `cd backend && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/pytest`.
+Tests: `cd backend && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/pytest`; frontend module boundaries: `cd frontend && npm run check:modules`.
+See [SETUP.md](SETUP.md) for required tools and [FEATURES.md](FEATURES.md) for the feature list.
 
 Then, in the app: **Settings → LLM providers** → add a provider → chat.
 
@@ -30,6 +31,24 @@ Then, in the app: **Settings → LLM providers** → add a provider → chat.
 | WhatsApp | Settings → Channels | Meta Cloud API: phone number ID, access token, **app secret**. Point Meta's webhook at `<public url>/webhooks/whatsapp` (shown in the UI with the verify token). Needs public HTTPS, e.g. Cloudflare Tunnel; set `AUTOBOT_PUBLIC_URL` to match. |
 | Gmail | Settings → Mail | Google Cloud OAuth client (Web). Redirect URI is shown in the UI. Scopes: `gmail.readonly`, `gmail.send`. |
 | Outlook / M365 | Settings → Mail | Entra app registration; delegated Graph permissions `Mail.Read`, `Mail.Send`, `User.Read`, `offline_access`. |
+
+## Code layout: one codebase per feature module
+
+Backend (`backend/app/`) and frontend (`frontend/src/app/`) are split the same way. A module owns its tables,
+API routes, UI pages, packages (`requirements.txt`), tests and README, and may only import the modules it declares:
+
+| Module | Owns | Depends on |
+|---|---|---|
+| `kernel` / `core` | config, encryption, DB base, auth, event bus | - |
+| `llm` | provider adapters and admin API | kernel |
+| `mail` | Gmail/Outlook OAuth and clients | kernel |
+| `approvals` | human approval of requested actions | mail |
+| `chat` | conversations, agent loop, tools | llm, mail, approvals |
+| `channels` | Telegram, WhatsApp, notifications | chat, approvals, mail |
+| `assistant` (frontend) | assistant settings page | llm |
+| `voice` (frontend) | microphone / spoken replies | - |
+
+`backend/app/main.py` and `frontend/src/app/app.routes.ts` are the only places modules are wired together.
 
 ## How it works
 
@@ -44,10 +63,10 @@ Then, in the app: **Settings → LLM providers** → add a provider → chat.
                      └── /approve ◄───┴── mail_send only creates a pending Approval
 ```
 
-- **Provider layer** (`backend/app/llm/`): one streaming interface with tool calling, three wire formats. Model ids are never
+- **Provider layer** (`backend/app/modules/llm/`): one streaming interface with tool calling, three wire formats. Model ids are never
   hard-coded, so new model releases need no code change.
-- **Channels** (`backend/app/channels/`): adapters share one inbound handler (allow-list, `/new`, `/approve`, `/reject`, `/whoami`).
-- **Mail** (`backend/app/mail/`): OAuth 2.0 authorization-code + PKCE, automatic token refresh, Gmail REST and Graph clients.
+- **Channels** (`backend/app/modules/channels/`): adapters share one inbound handler (allow-list, `/new`, `/approve`, `/reject`, `/whoami`).
+- **Mail** (`backend/app/modules/mail/`): OAuth 2.0 authorization-code + PKCE, automatic token refresh, Gmail REST and Graph clients.
 
 ## Security model
 
@@ -68,7 +87,7 @@ against OpenClaw-style agents in 2026. The design assumes the model *can* be tri
 
 ## Honest limitations
 
-- **Verified with mocks and a fake LLM server, not live services.** 27 backend tests cover the three LLM wire formats, the tool loop,
+- **Verified with mocks and a fake LLM server, not live services.** 44 backend tests cover the three LLM wire formats, the tool loop,
   approvals, OAuth/PKCE/refresh, WhatsApp signatures and Telegram polling against recorded-shape fakes; a Chrome end-to-end run
   exercises the UI. I did **not** call the real OpenAI/Anthropic/Gemini/xAI/OpenRouter APIs, Meta, Google or Microsoft, and there was
   no local Ollama model to try. Expect to fix small field-level differences the first time you connect each service.

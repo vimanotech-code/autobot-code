@@ -1,0 +1,118 @@
+<header class="head">
+  <div class="picker">
+    <button class="btn ghost model-btn" (click)="togglePicker()" [attr.aria-expanded]="pickerOpen()" aria-haspopup="dialog">
+      @if (provider(); as p) {
+        <strong>{{ p.name }}</strong><span class="sep">·</span><span class="mono">{{ model() || 'choose model' }}</span>
+      } @else {
+        Choose a model
+      }
+      <span aria-hidden="true">▾</span>
+    </button>
+    @if (pickerOpen()) {
+      <div class="popover card" role="dialog" aria-label="Model selection">
+        <div class="field">
+          <label for="prov">Provider</label>
+          <select id="prov" class="input" [ngModel]="providerId()" (ngModelChange)="onProviderChange(+$event)">
+            @for (p of providers(); track p.id) { <option [ngValue]="p.id">{{ p.name }}</option> }
+          </select>
+        </div>
+        <div class="field">
+          <label for="mdl">Model</label>
+          <input id="mdl" class="input mono" list="model-list" placeholder="Type or pick a model id"
+                 [ngModel]="model()" (ngModelChange)="onModelChange($event)" />
+          <datalist id="model-list">@for (m of modelOptions(); track m) { <option [value]="m"></option> }</datalist>
+          @if (modelsError()) { <span class="hint err">Could not list models: {{ modelsError() }}</span> }
+          @else { <span class="hint">{{ modelOptions().length }} models available from this provider. You can also type any id.</span> }
+        </div>
+        <div class="row"><button class="btn sm" (click)="loadModels()">Refresh list</button><span class="spacer"></span>
+          <button class="btn sm primary" (click)="pickerOpen.set(false)">Done</button></div>
+      </div>
+    }
+  </div>
+</header>
+
+<div class="scroller" #scroller (scroll)="onScroll($event)" (click)="onThreadClick($event)">
+  <div class="thread" role="log" [attr.aria-busy]="streaming()">
+    @if (loading()) {
+      <p class="hint center">Loading…</p>
+    } @else if (!turns().length) {
+      <div class="welcome">
+        <div class="mark" aria-hidden="true">◍</div>
+        <h1>How can I help?</h1>
+        @if (providersLoaded() && !providers().length) {
+          <div class="banner">No LLM is connected yet. <a routerLink="/settings/providers">Add a provider</a>
+            (OpenAI, Claude, Gemini, xAI, OpenRouter or a local Ollama) to start chatting.</div>
+        } @else {
+          <div class="chips">
+            @for (s of suggestions; track s) { <button class="chip" (click)="useSuggestion(s)">{{ s }}</button> }
+          </div>
+        }
+      </div>
+    }
+
+    @for (t of turns(); track t.key; let last = $last) {
+      @if (t.role === 'user') {
+        <div class="turn user"><div class="bubble">{{ t.parts[0].type === 'text' ? $any(t.parts[0]).text : '' }}</div></div>
+      } @else {
+        <div class="turn assistant">
+          @for (p of t.parts; track $index) {
+            @if (p.type === 'text') {
+              <div class="md" [innerHTML]="p.text | markdown"></div>
+            } @else {
+              <details class="tool">
+                <summary>
+                  <span class="gear" [class.spin]="p.result === undefined && streaming() && last">⚙</span>
+                  <strong>{{ p.name }}</strong><span class="args">{{ argSummary(p.args) }}</span>
+                </summary>
+                <pre>{{ p.result ?? 'Running…' }}</pre>
+              </details>
+            }
+          }
+          @if (last && streaming() && !t.parts.length) { <div class="dots" aria-label="Thinking"><i></i><i></i><i></i></div> }
+          @if (!(last && streaming()) && t.parts.length) {
+            <div class="turn-actions"><button class="btn ghost sm" (click)="copyTurn(t, $event)">Copy</button></div>
+          }
+        </div>
+      }
+    }
+
+    @for (a of pending(); track a.id) {
+      <div class="approval card" role="group" [attr.aria-label]="'Approval request ' + a.id">
+        <div class="row"><span class="badge warn">Needs your approval</span><span class="hint">from {{ a.account }}</span></div>
+        <dl>
+          <dt>To</dt><dd>{{ a.payload.to }}</dd>
+          <dt>Subject</dt><dd>{{ a.payload.subject }}</dd>
+          <dt>Message</dt><dd class="body">{{ a.payload.body }}</dd>
+        </dl>
+        <div class="row">
+          <button class="btn primary sm" (click)="decide(a, 'approve')">Send email</button>
+          <button class="btn sm" (click)="decide(a, 'reject')">Reject</button>
+        </div>
+      </div>
+    }
+
+    @if (error()) { <div class="banner err" role="alert">{{ error() }}</div> }
+  </div>
+</div>
+
+<form class="composer-wrap" (ngSubmit)="send()">
+  <div class="composer">
+    <textarea #box rows="1" class="box" placeholder="Message Autobot…" aria-label="Message"
+              [ngModel]="draft()" (ngModelChange)="draft.set($event); grow()" name="draft"
+              (keydown)="onKey($event)"></textarea>
+    @if (voice.canListen) {
+      <button type="button" class="mic" [class.on]="voiceMode()" (click)="toggleVoice()"
+              [attr.aria-pressed]="voiceMode()" [attr.aria-label]="voiceMode() ? 'Stop voice mode' : 'Start voice mode'"
+              [title]="voiceMode() ? 'Stop voice mode' : 'Talk to Autobot'">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      </button>
+    }
+    @if (streaming()) {
+      <button type="button" class="send stop" (click)="stop()" aria-label="Stop generating" title="Stop">■</button>
+    } @else {
+      <button type="submit" class="send" [disabled]="!canSend()" aria-label="Send message" title="Send (Enter)">↑</button>
+    }
+  </div>
+  @if (voiceStatus()) { <p class="hint foot voice-status" role="status">🎙 {{ voiceStatus() }} (click the mic to stop)</p> }
+  <p class="hint foot">Enter to send, Shift+Enter for a new line. Outgoing email always needs your approval.</p>
+</form>
