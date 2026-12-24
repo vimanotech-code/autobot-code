@@ -7,6 +7,8 @@ export interface ToolCall { id: string; name: string; arguments: Record<string, 
 export interface StoredMessage {
   id: number; role: 'user' | 'assistant' | 'tool'; content: string; tool_calls: ToolCall[] | null;
   tool_call_id: string | null; tool_name: string | null;
+  /** 'event': an automated notice, e.g. the outcome of an approval (not written by the user). */
+  kind?: 'chat' | 'event';
 }
 export interface ConversationDetail extends ConversationSummary { messages: StoredMessage[]; }
 
@@ -18,7 +20,7 @@ export type ChatEvent =
   | { type: 'tool_result'; id: string; name: string; content: string }
   | { type: 'approval'; id: number; action: string; payload: Approval['payload'] }
   | ({ type: 'browser'; call_id: string } & BrowserStep)
-  | { type: 'done'; message_id: number | null }
+  | { type: 'done'; message_id: number | null; waiting?: boolean }
   | { type: 'error'; message: string };
 
 /** One step of the assistant's browser, streamed live while web_search / web_open / web_action run. */

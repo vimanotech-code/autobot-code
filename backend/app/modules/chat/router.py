@@ -12,7 +12,7 @@ from ...kernel.context import AGENT_DEFAULTS
 from ...kernel.db import utcnow
 from ...kernel.security import AdminDep
 from . import browser, web_settings
-from .agent import add_user_message, run_agent
+from .agent import add_user_message, continue_after_approvals, run_agent
 from .models import Conversation, Message
 
 router = APIRouter(prefix="/api", dependencies=[AdminDep])
@@ -28,6 +28,9 @@ class AgentSettingsIn(BaseModel):
     mail_tools_enabled: bool = True
     web_tools_enabled: bool = True
     connector_tools_enabled: bool = True
+    max_connector_tools: int = Field(default=40, ge=0, le=128)
+    max_connector_calls_per_turn: int = Field(default=20, ge=1, le=100)
+    resume_channel_chats: bool = False
     notify_new_mail: bool = False
     notify_channel: str = "telegram"
     notify_chat_id: str = ""
@@ -150,7 +153,7 @@ async def get_conversation(cid: int, request: Request):
         msgs = (await db.execute(select(Message).where(Message.conversation_id == cid).order_by(Message.id))).scalars()
         return {**_conv(c), "messages": [
             {"id": m.id, "role": m.role, "content": m.content, "tool_calls": m.tool_calls,
-             "tool_call_id": m.tool_call_id, "tool_name": m.tool_name} for m in msgs]}
+             "tool_call_id": m.tool_call_id, "tool_name": m.tool_name, "kind": m.kind or "chat"} for m in msgs]}
 
 
 @router.patch("/conversations/{cid}")
@@ -204,3 +207,19 @@ async def chat(body: ChatIn, request: Request):
 
     return StreamingResponse(events(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@router.post("/conversations/{cid}/continue")
+async def continue_conversation(cid: int, request: Request):
+    """After approvals are decided: let the model respond to their outcomes (SSE, like /chat). Does nothing when a
+    request is still open or the outcomes were already answered, so calling it twice never runs the model twice."""
+    ctx = request.app.state.ctx
+    async with ctx.sessionmaker() as db:
+        if not await db.get(Conversation, cid):
+            raise HTTPException(404, "Conversation not found")
+
+    async def events():
+        async for ev in continue_after_approvals(ctx, cid):
+            yield f"data: {json.dumps(ev)}\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})

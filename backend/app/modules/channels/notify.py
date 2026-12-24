@@ -1,12 +1,13 @@
 """Push pending-approval requests to the owner's phone (Telegram buttons, or /approve text elsewhere)."""
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from sqlalchemy import select
 
 from ...kernel.context import Ctx
-from ...kernel.events import APPROVAL_REQUESTED
+from ...kernel.events import APPROVAL_REQUESTED, CONVERSATION_RESUMABLE
 from ..approvals.service import describe
 from ..chat.models import Conversation
 from .models import ChannelConfig
@@ -56,3 +57,25 @@ def register(ctx: Ctx) -> None:
         await notify_approval(ctx, approval_id, payload, conversation_id, action=action)
 
     ctx.events.subscribe(APPROVAL_REQUESTED, on_approval_requested)
+
+    async def on_resumable(conversation_id: int) -> None:
+        """A Telegram/WhatsApp chat got the outcome of its approvals: continue it there, in the background so
+        the approve button / command answers right away."""
+        if not (await ctx.agent_settings()).get("resume_channel_chats"):
+            return  # default: approving never calls the LLM; the outcome waits in the chat's history
+        async with ctx.sessionmaker() as db:
+            conv = await db.get(Conversation, conversation_id)
+        if not conv or not conv.external_id or conv.channel not in ctx.channels.adapters:
+            return  # web chats continue from the browser
+        from .handler import resume
+        task = asyncio.create_task(resume(ctx, conv.channel, conv.external_id, conv.id))
+        tasks = ctx.state.setdefault("channels.resume_tasks", set())
+        tasks.add(task)
+
+        def done(t: asyncio.Task) -> None:
+            tasks.discard(t)
+            if not t.cancelled() and t.exception():
+                log.warning("continuing %s chat failed (%s)", conv.channel, type(t.exception()).__name__)
+        task.add_done_callback(done)
+
+    ctx.events.subscribe(CONVERSATION_RESUMABLE, on_resumable)

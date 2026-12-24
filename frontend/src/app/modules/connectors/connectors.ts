@@ -58,7 +58,7 @@ const POLICY_LABELS: Record<Policy, string> = { auto: 'Run automatically', ask: 
               @for (p of policies; track p) { <option [value]="p">{{ policyLabel[p] }}</option> }
             </select>
             <span class="spacer"></span>
-            <button class="btn sm ghost" (click)="setAll(c, 'auto', true)" title="Read-only tools run automatically, the rest ask first">Auto-run read-only tools</button>
+            <button class="btn sm ghost" (click)="autoReadOnly(c)" title="Tools the server marks read-only run automatically, the rest ask first">Auto-run tools marked read-only</button>
             <button class="btn sm ghost" (click)="setAll(c, 'ask')">All ask first</button>
           </div>
           <div class="tools">
@@ -66,7 +66,9 @@ const POLICY_LABELS: Record<Policy, string> = { auto: 'Run automatically', ask: 
               <div class="tool">
                 <div class="tname">
                   <code>{{ t.name }}</code>
-                  @if (t.read_only) { <span class="badge ok">read-only</span> }
+                  @if (t.read_only) { <span class="badge ok" title="The server says this tool only reads">read-only</span> }
+                  @if (t.blocked) { <span class="badge err" [title]="t.blocked">blocked</span> }
+                  @if (t.needs_review) { <span class="badge warn" [title]="'The server changed this tool' + (t.auto_revoked ? '; it no longer runs automatically' : '') + '. Choose its policy again to confirm.'">changed: review</span> }
                   <div class="hint desc" [title]="t.description">{{ t.description || t.title || '—' }}</div>
                 </div>
                 <select class="input sm" [ngModel]="t.policy" (ngModelChange)="setPolicy(c, t, $event)" [attr.aria-label]="'Policy for ' + t.name">
@@ -254,6 +256,14 @@ export class ConnectorsPage {
 
   protected async setDefault(c: Connector, p: Policy): Promise<void> {
     await this.savePolicy(c, { default_policy: p });
+  }
+
+  /** The read-only mark comes from the server and cannot be verified, so the user confirms the exact list. */
+  protected async autoReadOnly(c: Connector): Promise<void> {
+    const names = c.tools.filter((t) => t.read_only && !t.blocked).map((t) => t.name);
+    if (!names.length) { this.toasts.err('The server marks none of these tools as read-only.'); return; }
+    if (!confirm(`The server says these tools only read data. Vrik cannot check that. Let them run without asking?\n\n${names.join('\n')}`)) return;
+    await this.setAll(c, 'auto', true);
   }
 
   /** readOnlyOnly: read-only tools get `p`, every other tool asks first. */

@@ -13,8 +13,9 @@ from ...kernel.events import APPROVAL_REQUESTED
 from ..llm.base import ChatMessage, Done, LLMError, TextDelta, ToolCall, ToolCallEvent
 from ..llm.models import Provider
 from ..llm.registry import build_client
+from ..approvals.models import Approval
 from .models import Conversation, Message
-from .tools import ToolResult, available_tools, execute_tool
+from .tools import ToolResult, TurnState, available_tools, execute_tool
 
 CHANNEL_HINTS = {
     "telegram": "You are replying inside Telegram. Use short plain text; avoid markdown tables.",
@@ -54,6 +55,9 @@ def _history(rows: list[Message], limit: int) -> list[ChatMessage]:
         rows = rows[1:]
     out = []
     for r in rows:
+        if r.kind == "event":  # an automated notice: plain user-role text, nothing tool-shaped
+            out.append(ChatMessage("user", r.content or ""))
+            continue
         calls = [ToolCall(c["id"], c["name"], c["arguments"], c.get("extra") or {}) for c in (r.tool_calls or [])]
         out.append(ChatMessage(r.role, r.content or "", calls, r.tool_call_id, r.tool_name))
     return out
@@ -70,7 +74,9 @@ async def run_agent(ctx: Ctx, conversation_id: int, *, provider_id: int | None =
         yield {"type": "error", "message": str(exc)}
         return
 
-    tools, addendum = await available_tools(ctx, s, bool(conv.web_enabled))
+    tools, addendum = await available_tools(ctx, s, bool(conv.web_enabled), prov.kind)
+    turn = TurnState(offered={t.name for t in tools},
+                     max_connector_calls=int(s.get("max_connector_calls_per_turn", 20)))
     system = "\n\n".join(x for x in [s["system_prompt"], CHANNEL_HINTS.get(conv.channel), addendum] if x)
 
     for _ in range(ctx.settings.max_agent_steps):
@@ -108,7 +114,7 @@ async def run_agent(ctx: Ctx, conversation_id: int, *, provider_id: int | None =
         for call in calls:
             yield {"type": "tool_call", "id": call.id, "name": call.name, "arguments": call.arguments}
             result = None
-            async for item in _run_tool_live(ctx, call, conversation_id):
+            async for item in _run_tool_live(ctx, call, conversation_id, turn):
                 if isinstance(item, ToolResult):
                     result = item
                 else:
@@ -128,14 +134,39 @@ async def run_agent(ctx: Ctx, conversation_id: int, *, provider_id: int | None =
     yield {"type": "error", "message": f"Stopped after {ctx.settings.max_agent_steps} tool steps."}
 
 
-async def _run_tool_live(ctx: Ctx, call: ToolCall, conversation_id: int):
+async def open_approvals(ctx: Ctx, conversation_id: int) -> int:
+    """Requests of this conversation that are still waiting for a decision or still running."""
+    async with ctx.sessionmaker() as db:
+        return len((await db.execute(select(Approval.id).where(
+            Approval.conversation_id == conversation_id, Approval.status.in_(("pending", "running"))))).all())
+
+
+async def continue_after_approvals(ctx: Ctx, conversation_id: int) -> AsyncIterator[dict]:
+    """Let the model continue once the approvals it asked for are decided. Runs at most once per batch of outcomes:
+    one run at a time per conversation, and only while the last message is an outcome notice nobody answered yet."""
+    locks = ctx.state.setdefault("chat.resume_locks", {})
+    async with locks.setdefault(conversation_id, asyncio.Lock()):
+        if await open_approvals(ctx, conversation_id):
+            yield {"type": "done", "message_id": None, "waiting": True}
+            return
+        async with ctx.sessionmaker() as db:
+            last = (await db.execute(select(Message).where(Message.conversation_id == conversation_id)
+                                     .order_by(Message.id.desc()).limit(1))).scalars().first()
+        if not last or last.kind != "event":
+            yield {"type": "done", "message_id": None}  # nothing new to respond to (or already answered)
+            return
+        async for ev in run_agent(ctx, conversation_id):
+            yield ev
+
+
+async def _run_tool_live(ctx: Ctx, call: ToolCall, conversation_id: int, turn: TurnState | None = None):
     """Run a tool in the background and yield its progress events as they happen, then its ToolResult."""
     queue: asyncio.Queue[dict] = asyncio.Queue()
 
     async def emit(ev: dict) -> None:
         await queue.put({**ev, "type": "browser", "call_id": call.id})
 
-    task = asyncio.create_task(execute_tool(ctx, call, conversation_id, emit))
+    task = asyncio.create_task(execute_tool(ctx, call, conversation_id, emit, turn))
     try:
         while not task.done() or not queue.empty():
             try:

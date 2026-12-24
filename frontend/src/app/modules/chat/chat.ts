@@ -20,7 +20,7 @@ import { BrowserStep, ChatEvent, StoredMessage } from './models';
 type Part =
   | { type: 'text'; text: string }
   | { type: 'tool'; id: string; name: string; args: Record<string, unknown>; result?: string; live?: BrowserStep[] };
-interface Turn { key: number; role: 'user' | 'assistant'; parts: Part[]; }
+interface Turn { key: number; role: 'user' | 'assistant' | 'notice'; parts: Part[]; }
 
 const PICK_KEY = 'autobot.pick';
 const SUGGESTIONS = [
@@ -160,7 +160,9 @@ export class Chat {
   private toTurns(msgs: StoredMessage[]): Turn[] {
     const out: Turn[] = [];
     for (const m of msgs) {
-      if (m.role === 'user') {
+      if (m.kind === 'event') {
+        out.push({ key: this.nextKey++, role: 'notice', parts: [{ type: 'text', text: m.content.replace(/^\[Automated notice[^\]]*\]\s*/, '') }] });
+      } else if (m.role === 'user') {
         out.push({ key: this.nextKey++, role: 'user', parts: [{ type: 'text', text: m.content }] });
       } else if (m.role === 'assistant') {
         let t = out[out.length - 1];
@@ -248,18 +250,31 @@ export class Chat {
     queueMicrotask(() => this.grow());
     this.error.set('');
     this.stick = true;
-    this.turns.update((t) => [
-      ...t,
-      { key: this.nextKey++, role: 'user', parts: [{ type: 'text', text }] },
-      { key: this.nextKey++, role: 'assistant', parts: [] },
-    ]);
+    this.turns.update((t) => [...t, { key: this.nextKey++, role: 'user', parts: [{ type: 'text', text }] }]);
+    await this.runStream(
+      { conversation_id: this.convId(), content: text, provider_id: this.providerId(), model: this.model(), web_enabled: this.webEnabled() },
+      '/api/chat');
+  }
+
+  /** After the last open approval of this chat is decided: show the outcomes and let the assistant respond. */
+  private async continueAfterApprovals(): Promise<void> {
+    const id = this.convId();
+    if (id === null || this.streaming()) return;
+    try {
+      this.turns.set(this.toTurns((await this.api.conversation(id)).messages));
+    } catch { /* the stream below still answers */ }
+    if (this.pending().length || this.convId() !== id) return;
+    this.stick = true;
+    await this.runStream({}, `/api/conversations/${id}/continue`);
+  }
+
+  private async runStream(body: Parameters<typeof streamChat>[0], url: string): Promise<void> {
+    this.turns.update((t) => [...t, { key: this.nextKey++, role: 'assistant', parts: [] }]);
     this.streaming.set(true);
     this.userStopped = false;
     this.abort = new AbortController();
     try {
-      await streamChat(
-        { conversation_id: this.convId(), content: text, provider_id: this.providerId(), model: this.model(), web_enabled: this.webEnabled() },
-        this.auth.token() ?? '', this.abort.signal, (ev) => this.onEvent(ev));
+      await streamChat(body, this.auth.token() ?? '', this.abort.signal, (ev) => this.onEvent(ev), url);
     } catch (e) {
       if ((e as Error).name !== 'AbortError') this.error.set((e as Error).message);
     } finally {
@@ -424,6 +439,12 @@ export class Chat {
     }
   }
 
+  protected noticeTitle(t: Turn): string {
+    const p = t.parts[0];
+    const first = (p?.type === 'text' ? p.text : '').split('\n')[0];
+    return first.length > 120 ? first.slice(0, 120) + '…' : first;
+  }
+
   protected argSummary(args: Record<string, unknown>): string {
     const s = Object.entries(args).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join(', ');
     return s.length > 90 ? s.slice(0, 90) + '…' : s;
@@ -436,6 +457,7 @@ export class Chat {
     try {
       const r = await this.approvalsApi.decide(a.id, decision);
       this.approvals.update((l) => l.map((x) => (x.id === r.id ? r : x)));
+      if (r.conversation_id === this.convId()) void this.continueAfterApprovals();
       r.status === 'approved' ? this.toasts.ok(approvedToast(r)) : r.status === 'rejected' ? this.toasts.ok('Request rejected') : this.toasts.err(r.result ?? 'Failed');
     } catch (e) {
       this.toasts.err(errorText(e));

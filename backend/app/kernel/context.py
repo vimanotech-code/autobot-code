@@ -31,6 +31,11 @@ AGENT_DEFAULTS: dict[str, Any] = {
     "mail_tools_enabled": True,
     "web_tools_enabled": True,
     "connector_tools_enabled": True,
+    "max_connector_calls_per_turn": 20,  # connector tool calls (run or sent for approval) per message
+    "max_connector_tools": 40,  # connector tools offered per turn (the provider's own limit also applies)
+    # After approvals decided for a Telegram/WhatsApp chat, let the assistant reply there on its own. Off: the
+    # outcome is in the chat's history and the assistant sees it with the next message (approving never calls the LLM).
+    "resume_channel_chats": False,
     "notify_new_mail": False,
     "notify_channel": "telegram",
     "notify_chat_id": "",

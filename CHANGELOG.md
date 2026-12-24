@@ -5,8 +5,73 @@ Add an entry with every change. `git log -p CHANGELOG.md` shows how this log its
 
 ---
 
+## 2026-12-24 · MCP security & reliability, steps 2–6 (C2, C3, H3, C4, H1, H2, H4, H5)
+**Status:** committed on branch `security/c1-mcp-sandbox` (hash: `git log -1 -- CHANGELOG.md`). Backend 163 passed, none skipped;
+frontend `check:modules` ok; `npm run build` exit 0.
+
+**Step 2 · C2 tool-name collisions.** Connector names must match `^[a-z0-9][a-z0-9_-]{0,29}$` without `__` or a
+trailing `_`. Tool names that are not provider-safe get a sanitised name plus a short hash (max 64 chars). Any
+model-facing name produced by two tools is blocked for all of them (never "first one wins"); blocked tools show a
+badge in Settings → Connectors and cannot run. `find_tool` resolves only an unambiguous name.
+Files: `connectors/service.py`, `router.py`, frontend `connectors/*`. Tests: `test_tool_names.py` (6).
+
+**Step 3 · C3 double execution.** Approving is an atomic claim (`pending → running` in one conditional UPDATE), so
+two approvals racing (web + Telegram) run the tool once. MCP errors are classified: never sent (retried once on a
+fresh session), answered, or uncertain (never retried; the request ends as `unknown` and the user is told the outcome
+is unknown). Each call carries an idempotency key in `_meta` (`io.vrik/idempotency-key`).
+Files: `connectors/mcp.py`, `service.py`, `approvals/service.py`, `chat/tools.py`, frontend approvals.
+Tests: `test_approval_execution.py` (9).
+
+**Step 4 · H3 stale approvals.** Approval payloads record the connector's `uid`, `config_version` and the tool's
+definition hash. Before running, every check is repeated (switches, connector exists/enabled/same uid, config
+unchanged, tool still exists, not blocked, policy not off, definition unchanged, arguments valid); any mismatch ends
+the request as `invalidated` without running. New columns `connectors.uid`, `connectors.config_version` (migrated in
+place, uid backfilled). Fixed along the way: a deleted connector re-created with the same name re-used the SQLite row
+id and could run old approvals. Files: `connectors/models.py`, `module.py`, `router.py`, `service.py`,
+`approvals/service.py`, frontend approvals. Tests: `test_approval_revalidation.py` (15, incl. old-schema migration).
+
+**Step 5 · C4 tool-metadata injection.** New `connectors/metadata.py`: descriptions, titles and schema text are length
+limited and stripped of control, zero-width and bidi characters, wrapped in `<untrusted_tool_description>`; oversized or
+too deep schemas are blocked. A changed tool definition is flagged "changed: review" and an auto-run tool falls back
+to "ask" until reviewed. `readOnlyHint` auto-run asks for confirmation and lists the tools. Stronger system rules.
+Tests: `test_tool_metadata.py` (9).
+
+**Step 6A · H1 approval outcome feedback.** When an approval is decided, the outcome (approved result, rejected,
+failed, unknown, invalidated) is saved into the conversation as an automated notice (marked as not written by the
+user, tool output wrapped as untrusted), so the model sees it. Once nothing is pending, web chats continue
+automatically (`POST /api/conversations/{id}/continue`, SSE); Telegram/WhatsApp only when the new setting
+"resume_channel_chats" is on (default off). New column `messages.kind`; events `approval.decided`, `chat.resumable`.
+Files: `kernel/events.py`, `kernel/context.py`, `chat/outcomes.py` (new), `chat/agent.py`, `models.py`, `module.py`,
+`router.py`, `channels/handler.py`, `notify.py`, frontend chat + assistant. Tests: `test_approval_feedback.py` (10).
+
+**Step 6B · H2 tool-count limits.** At most `max_connector_tools` (default 40, 0–128) connector tools are offered per
+turn and never more than the provider's limit (128) in total; the model is told which tools were left out, and a tool
+not offered in the turn cannot run. Tests: `test_tool_limits.py` (5).
+
+**Step 6C · H4 argument validation.** New `connectors/validation.py`: bounded JSON-Schema checks (types, required,
+enum/const, ranges, lengths, items, additionalProperties, anyOf/oneOf/allOf, local `$ref`) before a call runs or an
+approval is created, and again before an approved call runs. `pattern` is not enforced.
+Tests: `test_argument_validation.py` (8).
+
+**Step 6D · H5 subprocess lifecycle and resource limits.** Local servers start as the leader of their own process
+group; closing one (edit, delete, crash, shutdown) closes stdin, then SIGTERM, then SIGKILL to the whole group, so
+grandchildren are stopped; Autobot's own group is never signalled. One reply is capped at 4 MiB (HTTP body, SSE
+stream, stdio line; a stdio overrun stops that server); HTTP error bodies are read up to 300 bytes; stderr is read
+in chunks, last 20 lines × 300 chars, with secret values (env and header values) redacted from error text. Timeouts
+are settings (`AUTOBOT_MCP_INIT_TIMEOUT` 60 s, `AUTOBOT_MCP_CALL_TIMEOUT` 120 s); a timed-out or stopped call sends
+`notifications/cancelled` to the server. New agent setting `max_connector_calls_per_turn` (default 20, 1–100) counts
+both run and approval-requested calls. Files: `connectors/mcp.py`, `service.py`, `kernel/config.py`,
+`kernel/context.py`, `chat/tools.py`, `agent.py`, `router.py`, frontend assistant.
+Tests: `test_lifecycle.py` (12) + `lifecycle_mcp_server.py`; mutation check: without the group kill / cancel, 4 fail.
+
+**Still open.** Not tested against a real remote MCP server or a live Gemini/Claude/OpenAI tool list; unsandboxed
+servers (`AUTOBOT_MCP_SANDBOX=false`) can escape the group kill with `setsid`; no CPU/memory limits; agent-specific
+connectors (one agent's connectors isolated from another's) are not built yet. A running Autobot must be restarted.
+
+---
+
 ## 2026-12-24 · Security fix C1: local MCP servers can no longer read Autobot's secrets
-**Status:** committed on branch `security/c1-mcp-sandbox` (hash: `git log -1 -- CHANGELOG.md`).
+**Status:** committed on branch `security/c1-mcp-sandbox` · commit `193dabd`.
 
 **Problem.** A local (stdio) MCP server started in `backend/` as Autobot's own user, so it could read
 `data/secret.key` (and with it decrypt every stored API key and token), `data/admin_token`, the database and `.env`.

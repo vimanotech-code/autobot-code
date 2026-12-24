@@ -46,6 +46,15 @@ import { AgentSettings } from './models';
         <label class="row" style="gap: 10px; margin: 12px 0 4px"><span class="switch"><input type="checkbox" [ngModel]="v.connector_tools_enabled" (ngModelChange)="patch({ connector_tools_enabled: $event })" /><span></span></span>
           Let the assistant use tools from connected MCP servers</label>
         <p class="hint" style="margin: 0">Which servers and which tools, and whether each one runs on its own or asks you first: <a routerLink="/settings/connectors">Connectors</a>.</p>
+        <div class="field" style="margin: 12px 0 0; max-width: 320px"><label for="mct">Most connector tools per message</label>
+          <input id="mct" class="input" type="number" min="0" max="128" [ngModel]="v.max_connector_tools" (ngModelChange)="patch({ max_connector_tools: +$event })" />
+          <span class="hint">0–128. Providers accept at most 128 tools in total; tools over the limit are not offered (the assistant is told which).</span></div>
+        <div class="field" style="margin: 12px 0 0; max-width: 320px"><label for="mcc">Most connector tool calls per message</label>
+          <input id="mcc" class="input" type="number" min="1" max="100" [ngModel]="v.max_connector_calls_per_turn" (ngModelChange)="patch({ max_connector_calls_per_turn: +$event })" />
+          <span class="hint">1–100. Calls that run and calls sent to you for approval both count; past the limit the assistant stops calling tools for that message.</span></div>
+        <label class="row" style="gap: 10px; margin: 12px 0 4px"><span class="switch"><input type="checkbox" [ngModel]="v.resume_channel_chats" (ngModelChange)="patch({ resume_channel_chats: $event })" /><span></span></span>
+          After I approve a request from Telegram or WhatsApp, let the assistant reply there on its own</label>
+        <p class="hint" style="margin: 0">Off: the outcome is saved in that chat and the assistant uses it with your next message. Web chats always continue right after you decide.</p>
       </div>
 
       <div class="card">

@@ -10,7 +10,7 @@ from sqlalchemy import select
 
 from ...kernel.context import Ctx
 from ..approvals.service import decide_approval, describe
-from ..chat.agent import add_user_message, run_agent
+from ..chat.agent import add_user_message, continue_after_approvals, run_agent
 from ..chat.models import Conversation
 from .models import ChannelConfig
 
@@ -82,26 +82,40 @@ async def handle_inbound(ctx: Ctx, adapter, chat_id: str, sender_id: str, name: 
     async with _locks[f"{kind}:{chat_id}"]:  # one turn at a time per chat
         conv_id = await _get_or_create_conv(ctx, kind, chat_id)
         await add_user_message(ctx, conv_id, text)
-        await adapter.typing(chat_id)
-        reply: list[str] = []
-        notes: list[str] = []
-        async for ev in run_agent(ctx, conv_id):
-            if ev["type"] == "delta":
-                reply.append(ev["text"])
-            elif ev["type"] == "tool_call":
-                reply.append("")  # keeps text of separate model turns apart
-            elif ev["type"] == "approval":
-                action = "mail_send" if ev["action"] == "mail_send" else "connector_tool"
-                notes.append(f"Approval needed #{ev['id']}: {describe(action, ev['payload'], 300)}\n"
-                             f"Reply /approve {ev['id']} or /reject {ev['id']}")
-            elif ev["type"] == "error":
-                notes.append(f"Error: {ev['message']}")
-        body = "\n".join(p for p in ("".join(reply).strip(),) if p)
-        try:
-            for out in ([body] if body else []) + notes:
-                await adapter.send_text(chat_id, out)
-        except Exception as exc:
-            log.warning("%s: failed to send reply (%s)", kind, type(exc).__name__)
+        await _reply(adapter, chat_id, run_agent(ctx, conv_id))
+
+
+async def resume(ctx: Ctx, kind: str, chat_id: str, conversation_id: int) -> None:
+    """Approvals of this chat were decided: let the model answer their outcomes here (same lock as messages)."""
+    adapter = ctx.channels.adapters.get(kind)
+    if not adapter:
+        return
+    async with _locks[f"{kind}:{chat_id}"]:
+        await _reply(adapter, chat_id, continue_after_approvals(ctx, conversation_id))
+
+
+async def _reply(adapter, chat_id: str, agent_events) -> None:
+    """Send one agent run as chat messages: the answer, then approval requests and errors."""
+    await adapter.typing(chat_id)
+    reply: list[str] = []
+    notes: list[str] = []
+    async for ev in agent_events:
+        if ev["type"] == "delta":
+            reply.append(ev["text"])
+        elif ev["type"] == "tool_call":
+            reply.append("")  # keeps text of separate model turns apart
+        elif ev["type"] == "approval":
+            action = "mail_send" if ev["action"] == "mail_send" else "connector_tool"
+            notes.append(f"Approval needed #{ev['id']}: {describe(action, ev['payload'], 300)}\n"
+                         f"Reply /approve {ev['id']} or /reject {ev['id']}")
+        elif ev["type"] == "error":
+            notes.append(f"Error: {ev['message']}")
+    body = "\n".join(p for p in ("".join(reply).strip(),) if p)
+    try:
+        for out in ([body] if body else []) + notes:
+            await adapter.send_text(chat_id, out)
+    except Exception as exc:
+        log.warning("%s: failed to send reply (%s)", adapter.kind, type(exc).__name__)
 
 
 async def handle_callback(ctx: Ctx, adapter, chat_id: str, sender_id: str, data: str, cb_id: str, message_id) -> None:

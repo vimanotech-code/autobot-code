@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     # Local (stdio) MCP connectors run inside a bubblewrap sandbox that hides Autobot's secrets from them.
     # false runs them without isolation (only if bubblewrap is unavailable and every local server is trusted).
     mcp_sandbox: bool = True
+    mcp_init_timeout: float = 60  # seconds for the MCP handshake and tool listing (npx may download first)
+    mcp_call_timeout: float = 120  # seconds one MCP tool call may take; on timeout the server is told to cancel
 
     def ensure_dirs(self) -> None:
         self.data_dir.mkdir(parents=True, exist_ok=True)

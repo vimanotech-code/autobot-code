@@ -9,13 +9,15 @@ export interface ChatRequest {
 }
 
 /**
- * POST /api/chat and parse the Server-Sent-Events body. EventSource cannot POST or send an
- * Authorization header, so this reads the fetch() body stream directly.
+ * POST /api/chat (or another streaming endpoint, e.g. /api/conversations/{id}/continue) and parse the
+ * Server-Sent-Events body. EventSource cannot POST or send an Authorization header, so this reads the
+ * fetch() body stream directly.
  */
 export async function streamChat(
-  body: ChatRequest, token: string, signal: AbortSignal, onEvent: (e: ChatEvent) => void,
+  body: ChatRequest | Record<string, never>, token: string, signal: AbortSignal, onEvent: (e: ChatEvent) => void,
+  url = '/api/chat',
 ): Promise<void> {
-  const res = await fetch('/api/chat', {
+  const res = await fetch(url, {
     method: 'POST', signal,
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify(body),

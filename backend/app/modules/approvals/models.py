@@ -15,7 +15,7 @@ class Approval(Base):
     action: Mapped[str] = mapped_column(String(40))
     account_email: Mapped[str | None] = mapped_column(String(200))
     payload: Mapped[dict] = mapped_column(JSON)
-    status: Mapped[str] = mapped_column(String(16), default="pending")  # pending|approved|rejected|failed
+    status: Mapped[str] = mapped_column(String(16), default="pending")  # pending|running|approved|rejected|failed|unknown|invalidated
     result: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

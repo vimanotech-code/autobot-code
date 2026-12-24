@@ -53,3 +53,6 @@
 .web:hover { color: var(--text); background: var(--hover); }
 .web.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .web-hint { color: var(--accent); }
+.turn.notice { align-self: stretch; border: 1px dashed var(--border); border-radius: 10px; padding: 8px 12px; color: var(--muted); font-size: 13px; }
+.turn.notice summary { cursor: pointer; overflow-wrap: anywhere; }
+.turn.notice pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; margin: 8px 0 0; font-size: 12.5px; }

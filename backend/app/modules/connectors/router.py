@@ -8,7 +8,8 @@ from sqlalchemy import select
 
 from ...kernel.security import AdminDep
 from .models import Connector
-from .service import NAME_RE, POLICIES, drop, policy_of, qualified_name, refresh, secrets_of
+from .service import (NAME_RE, POLICIES, blocked_tools, drop, mark_reviewed, policy_of, qualified_name, refresh,
+                      secrets_of)
 
 router = APIRouter(prefix="/api", dependencies=[AdminDep])
 ENV_KEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -34,7 +35,8 @@ class PolicyIn(BaseModel):
 
 def _check(body: ConnectorIn) -> None:
     if not NAME_RE.match(body.name):
-        raise HTTPException(422, "Name: lowercase letters, digits, - and _ (it prefixes the tool names the model sees)")
+        raise HTTPException(422, "Name: lowercase letters, digits, - and _ (no double __, not ending in _); it prefixes "
+                                 "the tool names the model sees")
     if body.transport not in ("http", "stdio"):
         raise HTTPException(422, "transport must be http or stdio")
     if body.default_policy not in POLICIES:
@@ -51,15 +53,25 @@ def _check(body: ConnectorIn) -> None:
             raise HTTPException(422, f"Invalid environment variable name '{k}'")
 
 
-def _out(ctx, c: Connector) -> dict:
+def _out(ctx, c: Connector, blocked: dict | None = None) -> dict:
     sec = secrets_of(ctx, c)
+    blocked = blocked_tools([c]) if blocked is None else blocked
     return {"id": c.id, "name": c.name, "transport": c.transport, "url": c.url, "command": c.command,
             "args": c.args or [], "header_names": sorted(sec["headers"]), "env_names": sorted(sec["env"]),
-            "enabled": c.enabled, "default_policy": c.default_policy, "server_info": c.server_info or {},
+            "enabled": c.enabled, "default_policy": c.default_policy, "config_version": c.config_version or 1,
+            "server_info": c.server_info or {},
             "last_error": c.last_error, "refreshed_at": c.refreshed_at.isoformat() if c.refreshed_at else None,
             "tools": [{"name": t["name"], "model_name": qualified_name(c.name, t["name"]), "title": t.get("title"),
                        "description": t.get("description", ""), "read_only": t.get("read_only", False),
-                       "policy": policy_of(c, t["name"])} for t in c.tools or []]}
+                       "policy": policy_of(c, t["name"]), "blocked": blocked.get((c.id, t["name"])),
+                       "needs_review": bool(t.get("needs_review")), "auto_revoked": bool(t.get("auto_revoked")),
+                       "changed_at": t.get("changed_at")}
+                      for t in c.tools or []]}
+
+
+def _identity(ctx, c: Connector) -> tuple:
+    """What the connector connects to and as whom; a change bumps config_version."""
+    return (c.name, c.transport, c.url, c.command, list(c.args or []), secrets_of(ctx, c))
 
 
 def _apply(ctx, c: Connector, body: ConnectorIn) -> None:
@@ -79,7 +91,9 @@ def _apply(ctx, c: Connector, body: ConnectorIn) -> None:
 async def list_connectors(request: Request):
     ctx = request.app.state.ctx
     async with ctx.sessionmaker() as db:
-        return [_out(ctx, c) for c in (await db.execute(select(Connector).order_by(Connector.id))).scalars()]
+        rows = list((await db.execute(select(Connector).order_by(Connector.id))).scalars())
+    blocked = blocked_tools([c for c in rows if c.enabled])  # duplicates across connectors only matter when enabled
+    return [_out(ctx, c, {**blocked_tools([c]), **blocked}) for c in rows]
 
 
 @router.post("/connectors", status_code=201)
@@ -89,7 +103,7 @@ async def create_connector(body: ConnectorIn, request: Request):
     async with ctx.sessionmaker() as db:
         if (await db.execute(select(Connector).where(Connector.name == body.name))).scalar_one_or_none():
             raise HTTPException(409, "A connector with that name already exists")
-        c = Connector(tools=[], tool_policy={}, server_info={})
+        c = Connector(tools=[], tool_policy={}, server_info={}, config_version=1)
         _apply(ctx, c, body)
         db.add(c)
         await db.commit()
@@ -110,7 +124,10 @@ async def update_connector(cid: int, body: ConnectorIn, request: Request):
                  ).scalar_one_or_none()
         if clash:
             raise HTTPException(409, "A connector with that name already exists")
+        before = _identity(ctx, c)
         _apply(ctx, c, body)
+        if _identity(ctx, c) != before:
+            c.config_version = (c.config_version or 1) + 1
         await db.commit()
     await drop(ctx, cid)
     if body.enabled:
@@ -134,6 +151,7 @@ async def set_policy(cid: int, body: PolicyIn, request: Request):
         if body.default_policy is not None:
             c.default_policy = body.default_policy
         c.tool_policy = {**(c.tool_policy or {}), **body.tool_policy}
+        mark_reviewed(c, list(body.tool_policy))
         await db.commit()
         return _out(ctx, c)
 

@@ -6,7 +6,8 @@ routers = [router]
 
 
 def register(ctx) -> None:
-    pass
+    from .outcomes import register as register_outcomes
+    register_outcomes(ctx)
 
 
 async def start(ctx) -> list:
@@ -21,6 +22,10 @@ async def _migrate(ctx) -> None:
         cols = {r[1] for r in (await db.execute(text("PRAGMA table_info(conversations)"))).all()}
         if "web_enabled" not in cols:
             await db.execute(text("ALTER TABLE conversations ADD COLUMN web_enabled BOOLEAN NOT NULL DEFAULT 0"))
+            await db.commit()
+        cols = {r[1] for r in (await db.execute(text("PRAGMA table_info(messages)"))).all()}
+        if "kind" not in cols:
+            await db.execute(text("ALTER TABLE messages ADD COLUMN kind VARCHAR(16) NOT NULL DEFAULT 'chat'"))
             await db.commit()
 
 

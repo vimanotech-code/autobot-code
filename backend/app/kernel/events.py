@@ -11,6 +11,9 @@ Handler = Callable[..., Awaitable[Any]]
 
 # Event names, in one place so publishers and subscribers agree.
 APPROVAL_REQUESTED = "approval.requested"  # approval_id, payload, conversation_id, action
+APPROVAL_DECIDED = "approval.decided"  # approval_id, conversation_id, status, result, action, payload
+# A conversation got the outcome of its last open approval and can continue (conversation_id).
+CONVERSATION_RESUMABLE = "chat.resumable"
 
 
 class Events:

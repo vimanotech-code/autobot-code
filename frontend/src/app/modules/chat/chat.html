@@ -53,6 +53,11 @@
     @for (t of turns(); track t.key; let last = $last) {
       @if (t.role === 'user') {
         <div class="turn user"><div class="bubble">{{ t.parts[0].type === 'text' ? $any(t.parts[0]).text : '' }}</div></div>
+      } @else if (t.role === 'notice') {
+        <details class="turn notice" role="note">
+          <summary><span class="badge">Approval outcome</span> {{ noticeTitle(t) }}</summary>
+          <pre>{{ $any(t.parts[0]).text }}</pre>
+        </details>
       } @else {
         <div class="turn assistant">
           @for (p of t.parts; track $index) {

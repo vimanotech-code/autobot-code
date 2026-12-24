@@ -13,3 +13,8 @@ approving happens outside it, from the web UI button or an allow-listed `/approv
 | **Frontend** | `frontend/src/app/modules/approvals` |
 
 Announces `approval.requested` on the kernel event bus; the channels module listens and pushes it to the owner's phone.
+After every decision it announces `approval.decided` (chat records the outcome in the conversation).
+
+Statuses: `pending` → `running` (claimed atomically: a second approve/reject gets "already …") → `approved`,
+`failed`, `unknown` (a connector call may or may not have run; never retried) or `invalidated` (the connector, tool
+or arguments changed since the request; nothing was run). Rejecting goes straight from `pending` to `rejected`.

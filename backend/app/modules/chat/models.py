@@ -36,5 +36,8 @@ class Message(Base):
     tool_calls: Mapped[list[Any] | None] = mapped_column(JSON)
     tool_call_id: Mapped[str | None] = mapped_column(String(200))
     tool_name: Mapped[str | None] = mapped_column(String(100))
+    # "chat" for normal messages; "event" for an automated notice (e.g. the outcome of an approval), stored with
+    # role "user" so every provider accepts it, but shown as a notice and marked as not written by the user.
+    kind: Mapped[str] = mapped_column(String(16), default="chat", server_default="chat")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     conversation: Mapped[Conversation] = relationship(back_populates="messages")

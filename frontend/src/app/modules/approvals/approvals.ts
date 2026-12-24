@@ -2,7 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { errorText } from '../../core/rest';
 import { ApprovalsApi } from './api';
 import { ApprovalDetails } from './details';
-import { Approval, approvalTitle, approveLabel, approvedToast, isToolCall } from './models';
+import { Approval, approvalTitle, approveLabel, approvedToast, isProblem, isToolCall } from './models';
 import { Toasts } from '../../core/ui';
 
 @Component({
@@ -15,7 +15,7 @@ import { Toasts } from '../../core/ui';
       <div class="card">
         <div class="row">
           <strong>#{{ a.id }} · {{ title(a) }}</strong>
-          <span class="badge" [class.warn]="a.status === 'pending'" [class.ok]="a.status === 'approved'" [class.err]="a.status === 'failed'">{{ a.status }}</span>
+          <span class="badge" [class.warn]="a.status === 'pending'" [class.ok]="a.status === 'approved'" [class.err]="problem(a.status)">{{ a.status === 'unknown' ? 'outcome unknown' : a.status }}</span>
           <span class="hint">{{ tool(a) ? 'connector' : 'from' }} {{ a.account }} · {{ a.created_at.slice(0, 16).replace('T', ' ') }}</span>
         </div>
         <app-approval-details [approval]="a" />
@@ -42,6 +42,7 @@ export class ApprovalsPage {
   protected readonly title = approvalTitle;
   protected readonly approveLabel = approveLabel;
   protected readonly tool = isToolCall;
+  protected readonly problem = isProblem;
 
   constructor() { this.load(); }
 
@@ -57,7 +58,7 @@ export class ApprovalsPage {
     try {
       const r = await this.api.decide(a.id, d);
       this.items.update((l) => l.map((x) => (x.id === r.id ? r : x)));
-      r.status === 'failed' ? this.toasts.err(r.result ?? 'Failed') : this.toasts.ok(r.status === 'approved' ? approvedToast(r) : 'Rejected');
+      isProblem(r.status) ? this.toasts.err(r.result ?? 'Failed') : this.toasts.ok(r.status === 'approved' ? approvedToast(r) : 'Rejected');
     } catch (e) { this.toasts.err(errorText(e)); this.load(); }
   }
 }

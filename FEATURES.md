@@ -100,6 +100,12 @@ or hardware. Add a row here whenever you add a feature.
 | Private environment | Done | A stdio server inherits only `PATH`, `HOME`, locale and similar, never Autobot's own secrets. |
 | Sandboxed local servers | Done | bubblewrap: data dir (secret key, admin token, database) and `.env` hidden, install dir read-only, own `/proc`, private working dir. Refuses to start without `bwrap` unless `AUTOBOT_MCP_SANDBOX=false`. Linux only. |
 | Connection status and recovery | Done | Errors shown on the card; a crashed local server restarts on the next call; sessions close on edit, delete and shutdown. |
+| Unambiguous tool names | Done | Safe connector names; unsafe tool names get a hash suffix; colliding names are blocked, never "first wins". |
+| Tool descriptions treated as data | Done | Length limits, hidden-character stripping, `<untrusted_tool_description>` wrapping; changed tools flagged for review and auto-run revoked. |
+| Argument validation | Done | Checked against the tool's input schema before running and before creating an approval. |
+| No double execution | Done | Uncertain failures are never retried; idempotency key sent in `_meta`. |
+| Limits | Done | 4 MiB per reply, configurable timeouts with server-side cancellation, bounded/redacted stderr, max tools and max calls per message (Settings → Assistant). |
+| Process cleanup | Done | Each local server runs in its own process group; closing it stops everything it started. |
 | Presets | Done | Files, Memory, Fetch, GitHub (remote) fill the form as a starting point. |
 
 ## approvals - Human approval of actions
@@ -107,9 +113,12 @@ or hardware. Add a row here whenever you add a feature.
 | Feature | Status | Notes |
 |---|---|---|
 | Connector tools on "ask" need a human decision | Done | The tool runs only from the approve path; its output becomes the request's result. |
+| Exactly-once decision | Done | Approving claims the request atomically; web and Telegram racing run the tool once. |
+| Re-checked before running | Done | Connector changed, deleted, disabled, tool changed or arguments now invalid → `invalidated`, not run. |
+| Outcome back to the model | Done | The result is saved in the chat as an automated notice; web chats continue on their own, phone chats if "resume_channel_chats" is on. |
 | Sending email always needs a human decision | Done | The decision happens outside the model: web button or `/approve <id>` from an allow-listed sender. |
 | Approve / reject in the web UI | Done | Pending card in the chat and the Settings → Approvals list. |
-| Approval history | Done | Status (pending, approved, rejected, failed) and result per request. |
+| Approval history | Done | Status (pending, running, approved, rejected, failed, unknown, invalidated) and result per request. |
 | Recipient limits and validation | Done | 1-5 valid addresses per email. |
 | Safe failure | Done | Approving with a disconnected mailbox marks the request failed; a request cannot be decided twice. |
 
@@ -134,7 +143,7 @@ or hardware. Add a row here whenever you add a feature.
 - Single-user design: one admin token, no per-user accounts. Put HTTPS in front of it before exposing it.
 - Telegram/WhatsApp replies arrive as one plain-text message when the model finishes (no live edit-streaming).
 - No long-term memory or summarisation beyond the last 40 messages.
-- The model does not see the result of a connector tool that ran after approval; it is shown to you on the approval card.
+- Unsandboxed local MCP servers (`AUTOBOT_MCP_SANDBOX=false`) can leave processes behind by starting them in a new session; no CPU/memory limits for MCP servers.
 - Connectors: tools only (no MCP resources, prompts or sampling); no OAuth sign-in flow for remote servers (use a token header); legacy HTTP+SSE servers are not supported.
 - WhatsApp uses the official Cloud API only (unofficial libraries risk number bans).
 - Gmail `gmail.send` / `gmail.readonly` are restricted scopes: personal "Testing" mode works, public distribution needs Google verification.
