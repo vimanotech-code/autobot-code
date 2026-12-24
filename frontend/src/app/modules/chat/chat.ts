@@ -6,7 +6,8 @@ import { errorText } from '../../core/rest';
 import { Toasts } from '../../core/ui';
 import { MarkdownPipe } from '../../shared/markdown';
 import { ApprovalsApi } from '../approvals/api';
-import { Approval } from '../approvals/models';
+import { ApprovalDetails } from '../approvals/details';
+import { Approval, approveLabel, approvedToast, isToolCall } from '../approvals/models';
 import { LlmApi } from '../llm/api';
 import { Provider } from '../llm/models';
 import { Voice } from '../voice/voice';
@@ -31,7 +32,7 @@ const SUGGESTIONS = [
 
 @Component({
   selector: 'app-chat',
-  imports: [FormsModule, RouterLink, MarkdownPipe, BrowserView],
+  imports: [FormsModule, RouterLink, MarkdownPipe, BrowserView, ApprovalDetails],
   templateUrl: './chat.html',
   styleUrl: './chat.scss',
 })
@@ -428,11 +429,14 @@ export class Chat {
     return s.length > 90 ? s.slice(0, 90) + '…' : s;
   }
 
+  protected readonly approveLabel = approveLabel;
+  protected readonly isToolCall = isToolCall;
+
   protected async decide(a: Approval, decision: 'approve' | 'reject'): Promise<void> {
     try {
       const r = await this.approvalsApi.decide(a.id, decision);
       this.approvals.update((l) => l.map((x) => (x.id === r.id ? r : x)));
-      r.status === 'approved' ? this.toasts.ok('Email sent') : r.status === 'rejected' ? this.toasts.ok('Request rejected') : this.toasts.err(r.result ?? 'Failed');
+      r.status === 'approved' ? this.toasts.ok(approvedToast(r)) : r.status === 'rejected' ? this.toasts.ok('Request rejected') : this.toasts.err(r.result ?? 'Failed');
     } catch (e) {
       this.toasts.err(errorText(e));
       this.refreshApprovals();

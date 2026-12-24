@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from ...kernel.context import Ctx
 from ...kernel.events import APPROVAL_REQUESTED
+from ..approvals.service import describe
 from ..chat.models import Conversation
 from .models import ChannelConfig
 
@@ -31,7 +32,8 @@ async def notify_target(ctx: Ctx) -> tuple[str, str] | None:
     return None
 
 
-async def notify_approval(ctx: Ctx, approval_id: int, payload: dict, conversation_id: int, force: bool = False) -> bool:
+async def notify_approval(ctx: Ctx, approval_id: int, payload: dict, conversation_id: int, force: bool = False,
+                          action: str = "mail_send") -> bool:
     """Called when the agent queues an email for approval. Chats that came from Telegram/WhatsApp already
     get the request in their own reply, so only web chats are pushed here."""
     async with ctx.sessionmaker() as db:
@@ -42,16 +44,15 @@ async def notify_approval(ctx: Ctx, approval_id: int, payload: dict, conversatio
     if not target:
         return False
     kind, chat = target
-    body = (payload.get("body") or "").strip()
-    text = (f"Approval needed #{approval_id}\nSend email to: {payload.get('to')}\n"
-            f"Subject: {payload.get('subject')}\n\n{body[:700]}{'…' if len(body) > 700 else ''}")
+    text = f"Approval needed #{approval_id}\n{describe(action, payload)}"
     await ctx.channels.adapters[kind].send_approval(chat, approval_id, text)
     return True
 
 
 def register(ctx: Ctx) -> None:
     """Subscribe to events from other modules. Called once at startup by the channels module."""
-    async def on_approval_requested(approval_id: int, payload: dict, conversation_id: int) -> None:
-        await notify_approval(ctx, approval_id, payload, conversation_id)
+    async def on_approval_requested(approval_id: int, payload: dict, conversation_id: int,
+                                    action: str = "mail_send") -> None:
+        await notify_approval(ctx, approval_id, payload, conversation_id, action=action)
 
     ctx.events.subscribe(APPROVAL_REQUESTED, on_approval_requested)

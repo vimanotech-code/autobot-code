@@ -1,0 +1,2 @@
+# connectors module: the MCP client is built on httpx and asyncio from the kernel's requirements; nothing extra.
+# Local (stdio) servers bring their own runtime, e.g. Node.js for `npx …` servers or uv for `uvx …` servers.

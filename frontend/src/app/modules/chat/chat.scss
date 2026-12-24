@@ -33,9 +33,6 @@
 @keyframes bounce { 0%, 80%, 100% { opacity: .25; transform: none; } 40% { opacity: 1; transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .gear.spin, .dots i { animation: none; } }
 .approval { border-color: var(--warn); margin: 0; }
-.approval dl { display: grid; grid-template-columns: 80px 1fr; gap: 6px 12px; margin: 12px 0; }
-.approval dt { color: var(--muted); font-size: 13px; } .approval dd { margin: 0; overflow-wrap: anywhere; }
-.approval .body { white-space: pre-wrap; max-height: 180px; overflow: auto; }
 .composer-wrap { padding: 0 16px 10px; }
 .composer { max-width: 760px; margin: 0 auto; display: flex; align-items: flex-end; gap: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 22px; padding: 8px 8px 8px 18px; box-shadow: var(--shadow); }
 .composer:focus-within { border-color: var(--accent); }

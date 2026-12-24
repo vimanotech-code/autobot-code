@@ -106,7 +106,7 @@ class TelegramAdapter(ChannelAdapter):
 
     async def send_approval(self, chat_id: str, approval_id: int, text: str) -> None:
         keyboard = {"inline_keyboard": [[
-            {"text": "✅ Approve & send", "callback_data": f"ap:{approval_id}:y"},
+            {"text": "✅ Approve", "callback_data": f"ap:{approval_id}:y"},
             {"text": "❌ Reject", "callback_data": f"ap:{approval_id}:n"}]]}
         await self._call("sendMessage", chat_id=chat_id, text=text[:4000], reply_markup=keyboard,
                          disable_web_page_preview=True)

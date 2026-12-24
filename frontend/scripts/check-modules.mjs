@@ -6,7 +6,7 @@ import { join, relative, resolve, dirname, sep } from 'node:path';
 const APP = resolve('src/app');
 // module -> modules it may import. `core`, `shared` are always allowed; `layout` may use any module.
 const ALLOWED = {
-  llm: [], mail: [], approvals: [], channels: [], voice: [],
+  llm: [], mail: [], approvals: [], channels: [], voice: [], connectors: [],
   assistant: ['llm'],
   chat: ['llm', 'approvals', 'voice'],
 };

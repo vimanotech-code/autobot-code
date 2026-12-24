@@ -9,7 +9,7 @@ from collections import defaultdict
 from sqlalchemy import select
 
 from ...kernel.context import Ctx
-from ..approvals.service import decide_approval
+from ..approvals.service import decide_approval, describe
 from ..chat.agent import add_user_message, run_agent
 from ..chat.models import Conversation
 from .models import ChannelConfig
@@ -91,8 +91,8 @@ async def handle_inbound(ctx: Ctx, adapter, chat_id: str, sender_id: str, name: 
             elif ev["type"] == "tool_call":
                 reply.append("")  # keeps text of separate model turns apart
             elif ev["type"] == "approval":
-                p = ev["payload"]
-                notes.append(f"Approval needed #{ev['id']}: send email to {p['to']} - \"{p['subject']}\"\n"
+                action = "mail_send" if ev["action"] == "mail_send" else "connector_tool"
+                notes.append(f"Approval needed #{ev['id']}: {describe(action, ev['payload'], 300)}\n"
                              f"Reply /approve {ev['id']} or /reject {ev['id']}")
             elif ev["type"] == "error":
                 notes.append(f"Error: {ev['message']}")

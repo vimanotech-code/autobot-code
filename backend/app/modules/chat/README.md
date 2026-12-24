@@ -5,8 +5,8 @@ Conversations and the agent loop: stream the model, run tools, persist everythin
 | | |
 |---|---|
 | **Owns** | `conversations` and `messages` tables, `/api/chat` (SSE), `/api/conversations*`, `/api/settings/agent`, `/api/settings/web` (+ `/test`) |
-| **Code** | `agent.py` (loop, provider/model choice, live tool progress), `tools.py` (`mail_list`, `mail_read`, `mail_send`, `web_search`, `web_open`, `web_action` + safety prompts), `browser.py` (Playwright browser sessions, guardrails), `web_settings.py` (search engines, SafeSearch, fallback: Settings → Web search) |
-| **Depends on** | llm, mail, approvals |
+| **Code** | `agent.py` (loop, provider/model choice, live tool progress), `tools.py` (`mail_list`, `mail_read`, `mail_send`, `web_search`, `web_open`, `web_action`, plus connector tools + safety prompts), `browser.py` (Playwright browser sessions, guardrails), `web_settings.py` (search engines, SafeSearch, fallback: Settings → Web search) |
+| **Depends on** | llm, mail, approvals, connectors |
 | **Used by** | channels (Telegram/WhatsApp messages run the same agent) |
 | **Packages** | `requirements.txt` (Playwright; uses installed Google Chrome, or `playwright install chromium`) |
 | **Tests** | `tests/` (streaming, tool loop, untrusted-email wrapping, approval gate, web tools and browser guardrails) |

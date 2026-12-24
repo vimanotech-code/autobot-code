@@ -166,7 +166,7 @@ async def notify_pending(aid: int, request: Request):
     if ap.status != "pending":
         raise HTTPException(409, f"Approval #{aid} is already {ap.status}")
     try:
-        sent = await notify_approval(ctx, aid, ap.payload, ap.conversation_id, force=True)
+        sent = await notify_approval(ctx, aid, ap.payload, ap.conversation_id, force=True, action=ap.action)
     except Exception as exc:
         raise HTTPException(502, f"{type(exc).__name__}: {str(exc)[:200]}")
     if not sent:

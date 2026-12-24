@@ -6,7 +6,7 @@
 |---|---|---|
 | Python | 3.10+ | Backend (FastAPI) |
 | pip + venv | bundled with Python | Backend dependencies |
-| Node.js | **>= 22** | Building / developing the Angular frontend (not needed to run an already built `frontend/dist`) |
+| Node.js | **>= 22** | Building / developing the Angular frontend (not needed to run an already built `frontend/dist`); also runs `npx …` MCP connectors. Start Autobot from a shell where `node`/`npx` is the new version (`nvm use 26`), or give the connector the full path to `npx`. |
 | npm | 11.x (`packageManager: npm@11.21.3`) | Frontend dependencies |
 | bash, curl | any | `start.sh` / `dev.sh` |
 | Google Chrome (or Playwright Chromium) | any current | Web search/browsing in chat. Without Chrome run `backend/.venv/bin/playwright install chromium` once. |
@@ -43,6 +43,7 @@ Test-only (`backend/requirements-dev.txt`): pytest 9.2.0, pytest-asyncio 1.5.0.
 | Feature | You need |
 |---|---|
 | LLM chat | API key for OpenAI / Anthropic / Gemini / xAI / OpenRouter, or a local Ollama (no key) |
+| MCP connectors | Whatever the server needs (often an API token header or env variable); Node.js for `npx` servers, uv for `uvx` servers |
 | Telegram | Bot token from @BotFather |
 | WhatsApp | Meta Cloud API phone number ID, access token, app secret; public HTTPS URL (e.g. Cloudflare Tunnel) |
 | Gmail | Google Cloud OAuth client (Web) |

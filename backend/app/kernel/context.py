@@ -30,6 +30,7 @@ AGENT_DEFAULTS: dict[str, Any] = {
     "max_tokens": 4096,
     "mail_tools_enabled": True,
     "web_tools_enabled": True,
+    "connector_tools_enabled": True,
     "notify_new_mail": False,
     "notify_channel": "telegram",
     "notify_chat_id": "",

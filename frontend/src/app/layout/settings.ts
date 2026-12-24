@@ -30,6 +30,7 @@ export class Settings {
     { path: 'providers', label: 'LLM providers' },
     { path: 'channels', label: 'Channels' },
     { path: 'mail', label: 'Mail' },
+    { path: 'connectors', label: 'Connectors' },
     { path: 'assistant', label: 'Assistant' },
     { path: 'web', label: 'Web search' },
     { path: 'approvals', label: 'Approvals' },

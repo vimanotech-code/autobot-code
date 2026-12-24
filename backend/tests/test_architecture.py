@@ -9,8 +9,9 @@ APP = Path(__file__).resolve().parents[1] / "app"
 ALLOWED = {
     "llm": set(),
     "mail": set(),
-    "approvals": {"mail"},
-    "chat": {"llm", "mail", "approvals"},
+    "connectors": set(),
+    "approvals": {"mail", "connectors"},
+    "chat": {"llm", "mail", "approvals", "connectors"},
     "channels": {"chat", "approvals", "mail"},
 }
 

@@ -42,6 +42,13 @@ import { AgentSettings } from './models';
       </div>
 
       <div class="card">
+        <h3>Connectors</h3>
+        <label class="row" style="gap: 10px; margin: 12px 0 4px"><span class="switch"><input type="checkbox" [ngModel]="v.connector_tools_enabled" (ngModelChange)="patch({ connector_tools_enabled: $event })" /><span></span></span>
+          Let the assistant use tools from connected MCP servers</label>
+        <p class="hint" style="margin: 0">Which servers and which tools, and whether each one runs on its own or asks you first: <a routerLink="/settings/connectors">Connectors</a>.</p>
+      </div>
+
+      <div class="card">
         <h3>Email</h3>
         <label class="row" style="gap: 10px; margin: 12px 0"><span class="switch"><input type="checkbox" [ngModel]="v.mail_tools_enabled" (ngModelChange)="patch({ mail_tools_enabled: $event })" /><span></span></span>
           Let the assistant read mail and request sends (sends still need your approval)</label>

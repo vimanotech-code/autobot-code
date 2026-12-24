@@ -121,7 +121,8 @@ async def run_agent(ctx: Ctx, conversation_id: int, *, provider_id: int | None =
             if result.approval_id:
                 # Whoever cares (the channels module pushes it to the owner's phone) subscribes to this event.
                 await ctx.events.emit(APPROVAL_REQUESTED, approval_id=result.approval_id,
-                                      payload=result.approval_payload, conversation_id=conversation_id)
+                                      payload=result.approval_payload, conversation_id=conversation_id,
+                                      action=call.name if call.name == "mail_send" else "connector_tool")
                 yield {"type": "approval", "id": result.approval_id, "action": call.name,
                        "payload": result.approval_payload}
     yield {"type": "error", "message": f"Stopped after {ctx.settings.max_agent_steps} tool steps."}

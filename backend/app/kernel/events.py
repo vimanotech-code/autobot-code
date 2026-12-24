@@ -10,7 +10,7 @@ log = logging.getLogger("autobot.events")
 Handler = Callable[..., Awaitable[Any]]
 
 # Event names, in one place so publishers and subscribers agree.
-APPROVAL_REQUESTED = "approval.requested"  # approval_id, payload, conversation_id
+APPROVAL_REQUESTED = "approval.requested"  # approval_id, payload, conversation_id, action
 
 
 class Events:

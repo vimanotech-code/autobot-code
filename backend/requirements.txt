@@ -3,6 +3,7 @@
 -r app/kernel/requirements.txt
 -r app/modules/llm/requirements.txt
 -r app/modules/mail/requirements.txt
+-r app/modules/connectors/requirements.txt
 -r app/modules/approvals/requirements.txt
 -r app/modules/chat/requirements.txt
 -r app/modules/channels/requirements.txt

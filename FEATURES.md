@@ -87,10 +87,25 @@ or hardware. Add a row here whenever you add a feature.
 | Test and disconnect an account | Done | Settings → Mail. |
 | OAuth app credentials in the UI | Done | Client id/secret/tenant saved encrypted; the redirect URI is shown for copying. |
 
+## connectors - MCP tool connectors
+
+| Feature | Status | Notes |
+|---|---|---|
+| Remote MCP servers (Streamable HTTP) | Done (not live-tested) | JSON and SSE replies, `Mcp-Session-Id`, protocol 2025-06-18; custom headers (e.g. `Authorization`) stored encrypted. Tested against a mocked server. |
+| Local MCP servers (stdio) | Done | Any command (`npx`, `uvx`, `python` …) with arguments and its own environment variables (encrypted). Live-tested with `@modelcontextprotocol/server-memory`. |
+| Tools offered to every LLM provider | Done | Named `<connector>__<tool>`; schemas trimmed to what OpenAI, Claude and Gemini all accept. Master switch in Settings → Assistant. |
+| Per-tool policy | Done | Run automatically / Ask me first (default) / Off. "Auto-run read-only tools" uses the server's `readOnlyHint`. |
+| Approval gate for connector tools | Done | An "ask" tool call becomes an approval request (web card, Approvals page, Telegram buttons, `/approve`); the result is shown on the request. |
+| Untrusted tool output | Done | Results wrapped in `<untrusted_tool>` (closing-tag spoofing neutralised) with standing instructions not to obey them. |
+| Private environment | Done | A stdio server inherits only `PATH`, `HOME`, locale and similar, never Autobot's own secrets. |
+| Connection status and recovery | Done | Errors shown on the card; a crashed local server restarts on the next call; sessions close on edit, delete and shutdown. |
+| Presets | Done | Files, Memory, Fetch, GitHub (remote) fill the form as a starting point. |
+
 ## approvals - Human approval of actions
 
 | Feature | Status | Notes |
 |---|---|---|
+| Connector tools on "ask" need a human decision | Done | The tool runs only from the approve path; its output becomes the request's result. |
 | Sending email always needs a human decision | Done | The decision happens outside the model: web button or `/approve <id>` from an allow-listed sender. |
 | Approve / reject in the web UI | Done | Pending card in the chat and the Settings → Approvals list. |
 | Approval history | Done | Status (pending, approved, rejected, failed) and result per request. |
@@ -118,6 +133,8 @@ or hardware. Add a row here whenever you add a feature.
 - Single-user design: one admin token, no per-user accounts. Put HTTPS in front of it before exposing it.
 - Telegram/WhatsApp replies arrive as one plain-text message when the model finishes (no live edit-streaming).
 - No long-term memory or summarisation beyond the last 40 messages.
+- The model does not see the result of a connector tool that ran after approval; it is shown to you on the approval card.
+- Connectors: tools only (no MCP resources, prompts or sampling); no OAuth sign-in flow for remote servers (use a token header); legacy HTTP+SSE servers are not supported.
 - WhatsApp uses the official Cloud API only (unofficial libraries risk number bans).
 - Gmail `gmail.send` / `gmail.readonly` are restricted scopes: personal "Testing" mode works, public distribution needs Google verification.
 - Web search reads result pages the way a person would (headings that link to pages), so an engine redesign or a bot check can make it come back empty; the fallback then tries the other engines. Google results are fewer because some of its links cannot be resolved; Brave Search is not offered because its links only resolve in the browser. Engines may rate-limit rapid repeated searches. The LLM must support tool calling (for Ollama: e.g. llama3.1+, qwen2.5+).

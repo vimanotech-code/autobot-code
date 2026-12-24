@@ -27,6 +27,7 @@ class AgentSettingsIn(BaseModel):
     max_tokens: int | None = Field(default=4096, ge=1, le=200000)
     mail_tools_enabled: bool = True
     web_tools_enabled: bool = True
+    connector_tools_enabled: bool = True
     notify_new_mail: bool = False
     notify_channel: str = "telegram"
     notify_chat_id: str = ""

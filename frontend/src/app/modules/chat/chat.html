@@ -81,14 +81,10 @@
 
     @for (a of pending(); track a.id) {
       <div class="approval card" role="group" [attr.aria-label]="'Approval request ' + a.id">
-        <div class="row"><span class="badge warn">Needs your approval</span><span class="hint">from {{ a.account }}</span></div>
-        <dl>
-          <dt>To</dt><dd>{{ a.payload.to }}</dd>
-          <dt>Subject</dt><dd>{{ a.payload.subject }}</dd>
-          <dt>Message</dt><dd class="body">{{ a.payload.body }}</dd>
-        </dl>
+        <div class="row"><span class="badge warn">Needs your approval</span><span class="hint">{{ isToolCall(a) ? 'connector' : 'from' }} {{ a.account }}</span></div>
+        <app-approval-details [approval]="a" />
         <div class="row">
-          <button class="btn primary sm" (click)="decide(a, 'approve')">Send email</button>
+          <button class="btn primary sm" (click)="decide(a, 'approve')">{{ approveLabel(a) }}</button>
           <button class="btn sm" (click)="decide(a, 'reject')">Reject</button>
         </div>
       </div>
@@ -122,5 +118,5 @@
   </div>
   @if (voiceStatus()) { <p class="hint foot voice-status" role="status">🎙 {{ voiceStatus() }} (click the mic to stop)</p> }
   @if (webEnabled()) { <p class="hint foot web-hint">🌐 Web is on: the assistant may search and browse; you will see its browser live. Logins and payments are left to you.</p> }
-  <p class="hint foot">Enter to send, Shift+Enter for a new line. Outgoing email always needs your approval.</p>
+  <p class="hint foot">Enter to send, Shift+Enter for a new line. Outgoing email and connector actions you mark “ask” need your approval.</p>
 </form>

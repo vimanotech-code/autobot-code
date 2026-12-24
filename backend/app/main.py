@@ -18,12 +18,13 @@ from .kernel.security import Vault
 from .modules.approvals import module as approvals
 from .modules.channels import module as channels
 from .modules.chat import module as chat
+from .modules.connectors import module as connectors
 from .modules.llm import module as llm
 from .modules.mail import module as mail
 
 # Feature modules, in router-registration order (channels must precede approvals; see channels/module.py).
 # Every module is self-contained; they only meet here and through ctx.events.
-MODULES = [llm, mail, channels, approvals, chat]
+MODULES = [llm, mail, connectors, channels, approvals, chat]
 
 log = logging.getLogger("autobot")
 
