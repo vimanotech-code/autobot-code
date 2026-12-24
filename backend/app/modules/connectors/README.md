@@ -26,8 +26,9 @@ characters and wrapped in `<untrusted_tool_description>`. Oversized or too deepl
 a tool's definition changes on refresh it is marked `needs_review`, and an "auto" tool falls back to "ask"
 (`auto_revoked`) until the policy is saved again.
 
-**Running a tool** (`execute`). Arguments are validated against the input schema first (`validation.py`; `pattern`
-is not enforced). Errors are classified: never sent (retried once on a fresh session), answered by the server, or
+**Running a tool** (`execute`). Arguments are validated against the input schema first (`validation.py`). `pattern`
+uses `safe_regex.py`, a linear-time ECMA-262 matcher; a schema with a pattern or keyword it cannot check blocks the
+tool. `execute` validates again before every send. Errors are classified: never sent (retried once on a fresh session), answered by the server, or
 uncertain (never retried; reported as "outcome unknown"). Calls carry `_meta["io.vrik/idempotency-key"]`.
 Approved calls are re-checked first (`recheck_approval`: switches, connector uid and `config_version`, tool still
 present, not blocked, not off, definition hash, arguments); a mismatch means the request is `invalidated`.

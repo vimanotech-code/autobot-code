@@ -10,6 +10,8 @@ import hashlib
 import json
 import re
 
+from .validation import schema_support_problem
+
 DESCRIPTION_MAX = 900  # characters of a tool description kept
 TITLE_MAX = 120
 SCHEMA_TEXT_MAX = 300  # description/title strings inside an input schema
@@ -57,7 +59,7 @@ def schema_problem(schema: object) -> str | None:
         return f"its input schema is larger than {SCHEMA_BYTES_MAX // 1000} KB"
     if _depth(schema) > SCHEMA_DEPTH_MAX:
         return f"its input schema is nested more than {SCHEMA_DEPTH_MAX} levels deep"
-    return None
+    return schema_support_problem(schema)  # arguments must be fully checkable (patterns included)
 
 
 def tool_entry(raw: dict) -> dict:

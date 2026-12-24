@@ -5,6 +5,27 @@ Add an entry with every change. `git log -p CHANGELOG.md` shows how this log its
 
 ---
 
+## 2026-12-24 · MCP argument validation: `pattern` enforced safely (follow-up to 6C)
+**Status:** not committed. Backend 201 passed (38 new); architecture 4 passed; module check ok; no frontend change.
+
+**Problem.** Step 6C skipped JSON Schema `pattern` (so a server's regular expression could not stall Autobot with
+catastrophic backtracking), which let non-matching strings through; several other standard keywords were skipped too.
+
+**Fix.** New `connectors/safe_regex.py`: an ECMA-262 matcher that runs as a Thompson NFA (no backtracking; work at
+most pattern size × string length, plus a step budget). Backreferences, lookaround, inline flags and unknown escapes
+are refused, never approximated. `validation.py` now enforces `pattern`, `patternProperties`, `propertyNames`,
+`uniqueItems`, `multipleOf`, min/maxProperties, dependentRequired/dependentSchemas/dependencies, prefixItems and tuple
+`items`, `contains`, if/then/else. A schema the validator cannot fully check (invalid or unsupported pattern,
+`unevaluated*`, `$dynamicRef`, external `$ref`) blocks the tool with the reason shown; validation fails closed if
+one is met anyway. `execute()` validates again before every send (auto, approved, direct). `format` stays an
+annotation (not asserted). Existing assertion in `test_argument_validation.py` that encoded the old skip now
+expects the pattern error, within 2 s.
+
+**Files.** `connectors/safe_regex.py` (new), `validation.py`, `metadata.py`, `service.py`, connectors `README.md`;
+tests `test_pattern_validation.py` (new, 38), `test_argument_validation.py` (1 assertion updated).
+
+---
+
 ## 2026-12-24 · MCP security & reliability, steps 2–6 (C2, C3, H3, C4, H1, H2, H4, H5)
 **Status:** committed on branch `security/c1-mcp-sandbox` (hash: `git log -1 -- CHANGELOG.md`). Backend 163 passed, none skipped;
 frontend `check:modules` ok; `npm run build` exit 0.

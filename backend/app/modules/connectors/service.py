@@ -294,6 +294,13 @@ async def execute(ctx: Ctx, connector_id: int, tool: str, arguments: dict,
         c = await db.get(Connector, connector_id)
     if not c or not c.enabled or (expect_uid is not None and c.uid != expect_uid):
         return ToolOutcome("The connector is no longer connected or is disabled.", True)
+    # Last gate on every path (auto, approved, direct): the arguments must fit the tool's current schema.
+    entry = next((t for t in c.tools or [] if t.get("name") == tool), None)
+    if entry is None:
+        return ToolOutcome(f"'{tool}' is not in the tool list of connector '{c.name}'. Nothing was run.", True)
+    if errors := argument_errors(arguments, entry.get("input_schema") or {}):
+        return ToolOutcome(f"The arguments do not match the parameters of '{tool}': {'; '.join(errors)}. "
+                           "Nothing was run.", True)
     meta = {"io.vrik/idempotency-key": idempotency_key} if idempotency_key else None
     for attempt in (1, 2):
         try:

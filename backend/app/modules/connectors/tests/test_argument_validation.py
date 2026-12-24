@@ -1,4 +1,6 @@
 """H4: arguments are checked against the tool's input schema before running or asking for approval."""
+import time
+
 from app.modules.approvals.models import Approval
 from app.modules.connectors.models import Connector
 from app.modules.connectors.tests.mcp_fakes import FakeMCP, add, install, tool
@@ -59,8 +61,11 @@ def test_nested_objects_arrays_refs_and_extra_properties():
 def test_hostile_schemas_are_bounded():
     loop = {"type": "object", "properties": {"a": {"$ref": "#/properties/a"}}}
     assert argument_errors({"a": {}}, loop)  # self-reference stops with an error, no hang
-    assert argument_errors({"a": "x" * 100}, {"type": "object", "properties": {"a": {"type": "string",
-                                                                                      "pattern": "(a+)+$"}}}) == []
+    # A catastrophic-backtracking pattern is enforced, and still answers at once (no backtracking engine).
+    t0 = time.monotonic()
+    assert argument_errors({"a": "a" * 5000 + "!"}, {"type": "object", "properties": {"a": {
+        "type": "string", "pattern": "(a+)+$"}}}) == ["$.a: does not match the required pattern '(a+)+$'"]
+    assert time.monotonic() - t0 < 2
     many = {"type": "object", "properties": {f"p{i}": {"type": "string"} for i in range(50)}}
     assert len(argument_errors({f"p{i}": 1 for i in range(50)}, many)) == 8  # capped
 
