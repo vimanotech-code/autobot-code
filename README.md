@@ -11,11 +11,11 @@ Google Gemini, xAI Grok, OpenRouter, a local Ollama, or any OpenAI-compatible se
 
 ```bash
 ./start.sh                 # needs Python 3.10+, and Node >= 22 for the first frontend build
-# open http://localhost:8000 and sign in with the admin token printed in the terminal
+# open http://localhost:8181 and sign in with the admin token printed in the terminal
 # (also stored in backend/data/admin_token)
 ```
 
-Port 8000 busy? `PORT=8765 ./start.sh`. For development with hot reload run `./dev.sh`
+Port 8181 busy? `PORT=8765 ./start.sh`. For development with hot reload run `./dev.sh`
 (API on :8000, Angular on :4200; the dev server proxies `/api` and `/webhooks`).
 Tests: `cd backend && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/pytest`; frontend module boundaries: `cd frontend && npm run check:modules`.
 See [SETUP.md](SETUP.md) for required tools and [FEATURES.md](FEATURES.md) for the feature list.

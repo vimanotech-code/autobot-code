@@ -59,7 +59,7 @@ cd "automation"
 
 `start.sh` does, in order:
 
-1. Picks a free port (8000 if free, otherwise the next free one; or set `PORT=<n>`).
+1. Picks a free port (8181 if free, otherwise the next free one; or set `PORT=<n>`).
 2. Creates `backend/.venv` and runs `pip install -r backend/requirements.txt` (first run only).
 3. Builds the frontend with `npm install && npm run build` if `frontend/dist` is missing (first run only, needs Node >= 22).
 4. Starts `uvicorn app.main:create_app --factory` from `backend/`; FastAPI serves both the API and the built Angular app.
