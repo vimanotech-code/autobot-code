@@ -15,6 +15,7 @@ from sqlalchemy import select
 from ...kernel.context import Ctx
 from .mcp import HttpSession, MCPError, Session, StdioSession, result_text
 from .models import Connector
+from .sandbox import policy_for
 
 POLICIES = ("auto", "ask", "off")
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,29}$")
@@ -83,7 +84,7 @@ async def _open(ctx: Ctx, c: Connector) -> Session:
     elif c.transport == "stdio":
         if not c.command:
             raise MCPError("no command is set")
-        session = StdioSession(c.command, list(c.args or []), sec["env"])
+        session = StdioSession(c.command, list(c.args or []), sec["env"], policy_for(ctx.settings, c.name))
         await session.start()
     else:
         raise MCPError(f"unknown transport '{c.transport}'")

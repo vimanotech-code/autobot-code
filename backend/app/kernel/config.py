@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     # Web search: show the real Chrome window on this machine (AUTOBOT_BROWSER_HEADED=true) and how many result pages to read.
     browser_headed: bool = False
     web_search_pages: int = 2
+    # Local (stdio) MCP connectors run inside a bubblewrap sandbox that hides Autobot's secrets from them.
+    # false runs them without isolation (only if bubblewrap is unavailable and every local server is trusted).
+    mcp_sandbox: bool = True
 
     def ensure_dirs(self) -> None:
         self.data_dir.mkdir(parents=True, exist_ok=True)

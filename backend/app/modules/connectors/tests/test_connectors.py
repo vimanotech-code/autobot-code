@@ -12,10 +12,11 @@ SERVER = str(Path(__file__).with_name("fake_mcp_server.py"))
 
 
 @pytest.fixture
-def stdio(client, tmp_path, monkeypatch):
+def stdio(client, tmp_path_factory, monkeypatch):
     """A connected local (stdio) connector named 'fake'. Returns (connector json, note file)."""
     monkeypatch.setenv("AUTOBOT_TEST_PRIVATE", "secret")  # must NOT reach the server process
-    notes = tmp_path / "notes.txt"
+    # A user folder, NOT the app's data dir (tmp_path): the sandbox hides the data dir from local servers.
+    notes = tmp_path_factory.mktemp("user-files") / "notes.txt"
     r = client.post("/api/connectors", json={"name": "fake", "transport": "stdio", "command": sys.executable,
                                              "args": ["-I", SERVER], "env": {"NOTE_FILE": str(notes)}})
     assert r.status_code == 201, r.text

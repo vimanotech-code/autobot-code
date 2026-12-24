@@ -10,9 +10,12 @@ import itertools
 import json
 import logging
 import os
+import shutil
 from typing import Any
 
 import httpx
+
+from .sandbox import SandboxError, SandboxPolicy, prepare_workdir, wrap
 
 log = logging.getLogger("autobot.mcp")
 
@@ -151,11 +154,12 @@ class HttpSession(Session):
 
 
 class StdioSession(Session):
-    """A local server process speaking newline-delimited JSON-RPC on stdin/stdout."""
+    """A local server process speaking newline-delimited JSON-RPC on stdin/stdout, started inside the sandbox
+    described by `policy` (see sandbox.py)."""
 
-    def __init__(self, command: str, args: list[str], env: dict[str, str]) -> None:
+    def __init__(self, command: str, args: list[str], env: dict[str, str], policy: SandboxPolicy) -> None:
         super().__init__()
-        self.command, self.args, self.env = command, args, env
+        self.command, self.args, self.env, self.policy = command, args, env, policy
         self.proc: asyncio.subprocess.Process | None = None
         self._pending: dict[int, asyncio.Future] = {}
         self._tasks: list[asyncio.Task] = []
@@ -165,10 +169,19 @@ class StdioSession(Session):
     async def start(self) -> None:
         env = {k: os.environ[k] for k in INHERITED_ENV if k in os.environ}
         env.update(self.env)
+        # Resolve the program here: inside the sandbox a missing command would only show up as a bwrap error.
+        exe = shutil.which(self.command, path=env.get("PATH"))
+        if not exe:
+            raise MCPError(f"command not found: {self.command}")
+        try:
+            argv = wrap(self.policy, [exe, *self.args])
+            prepare_workdir(self.policy.workdir)
+        except (SandboxError, OSError) as exc:
+            raise MCPError(str(exc)) from None
         try:
             self.proc = await asyncio.create_subprocess_exec(
-                self.command, *self.args, env=env, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE, limit=16 * 1024 * 1024)
+                *argv, env=env, cwd=str(self.policy.workdir), stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, limit=16 * 1024 * 1024)
         except FileNotFoundError:
             raise MCPError(f"command not found: {self.command}") from None
         except OSError as exc:

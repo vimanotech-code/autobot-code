@@ -10,6 +10,7 @@
 | npm | 11.x (`packageManager: npm@11.21.3`) | Frontend dependencies |
 | bash, curl | any | `start.sh` / `dev.sh` |
 | Google Chrome (or Playwright Chromium) | any current | Web search/browsing in chat. Without Chrome run `backend/.venv/bin/playwright install chromium` once. |
+| bubblewrap (`bwrap`) | any | Sandbox for local (stdio) MCP connectors; Linux only. `sudo apt install bubblewrap`. Without it local connectors refuse to start (or set `AUTOBOT_MCP_SANDBOX=false`, not recommended). |
 
 Check what you have:
 

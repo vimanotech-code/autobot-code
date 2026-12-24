@@ -98,6 +98,7 @@ or hardware. Add a row here whenever you add a feature.
 | Approval gate for connector tools | Done | An "ask" tool call becomes an approval request (web card, Approvals page, Telegram buttons, `/approve`); the result is shown on the request. |
 | Untrusted tool output | Done | Results wrapped in `<untrusted_tool>` (closing-tag spoofing neutralised) with standing instructions not to obey them. |
 | Private environment | Done | A stdio server inherits only `PATH`, `HOME`, locale and similar, never Autobot's own secrets. |
+| Sandboxed local servers | Done | bubblewrap: data dir (secret key, admin token, database) and `.env` hidden, install dir read-only, own `/proc`, private working dir. Refuses to start without `bwrap` unless `AUTOBOT_MCP_SANDBOX=false`. Linux only. |
 | Connection status and recovery | Done | Errors shown on the card; a crashed local server restarts on the next call; sessions close on edit, delete and shutdown. |
 | Presets | Done | Files, Memory, Fetch, GitHub (remote) fill the form as a starting point. |
 
