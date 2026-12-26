@@ -14,6 +14,8 @@ import { Voice } from '../voice/voice';
 import { ChatApi } from './api';
 import { streamChat } from './chat-stream';
 import { Conversations } from './conversations';
+import { Activity, ActivityStep, StepNote, duration, tokens, toolLabel } from './activity';
+import { explainError, isErrorResult } from './errors';
 import { BrowserView } from './browser-view';
 import { BrowserStep, ChatEvent, StoredMessage } from './models';
 
@@ -22,7 +24,8 @@ type Part =
   | { type: 'tool'; id: string; name: string; args: Record<string, unknown>; result?: string; live?: BrowserStep[] };
 interface Turn { key: number; role: 'user' | 'assistant' | 'notice'; parts: Part[]; }
 
-const PICK_KEY = 'autobot.pick';
+const PICK_KEY = 'vrik.pick';
+const ACTIVITY_KEY = 'vrik.activity';
 const SUGGESTIONS = [
   'Summarize my unread email',
   'Draft a polite reply declining a meeting',
@@ -32,7 +35,7 @@ const SUGGESTIONS = [
 
 @Component({
   selector: 'app-chat',
-  imports: [FormsModule, RouterLink, MarkdownPipe, BrowserView, ApprovalDetails],
+  imports: [FormsModule, RouterLink, MarkdownPipe, BrowserView, ApprovalDetails, Activity],
   templateUrl: './chat.html',
   styleUrl: './chat.scss',
 })
@@ -58,6 +61,13 @@ export class Chat {
   protected readonly draft = signal('');
   protected readonly error = signal('');
   protected readonly approvals = signal<Approval[]>([]);
+  /** What the agent is doing / did in the latest reply (right-hand panel). */
+  protected readonly activity = signal<ActivityStep[]>([]);
+  protected readonly activityOpen = signal(localStorage.getItem(ACTIVITY_KEY) !== null
+    ? localStorage.getItem(ACTIVITY_KEY) === '1' : window.innerWidth >= 1100);
+  private stepId = 0;
+  /** A decision was made while a reply was streaming: continue once it ends (if the outcome is still unanswered). */
+  private resumeAfterStream: number | null = null;
   /** This chat's web switch: browsing tools are offered to the model only when it is on. */
   protected readonly webEnabled = signal(false);
 
@@ -71,6 +81,13 @@ export class Chat {
 
   protected readonly provider = computed(() => this.providers().find((p) => p.id === this.providerId()) ?? null);
   protected readonly canSend = computed(() => !!this.draft().trim() && !this.streaming() && !!this.provider() && !!this.model());
+  /** The error banner in plain words, when the error is one we can explain. */
+  protected readonly errorInfo = computed(() => {
+    const e = this.error();
+    if (!e) return null;
+    const x = explainError(e, 'reply');
+    return x.known ? x : null;
+  });
   protected readonly pending = computed(() =>
     this.approvals().filter((a) => a.status === 'pending' && a.conversation_id === this.convId()));
 
@@ -136,6 +153,7 @@ export class Chat {
     this.error.set('');
     this.convId.set(id);
     this.turns.set([]);
+    this.activity.set([]);
     this.webEnabled.set(false);
     this.stick = true;
     if (id === null) {
@@ -146,6 +164,7 @@ export class Chat {
     try {
       const c = await this.api.conversation(id);
       this.turns.set(this.toTurns(c.messages));
+      this.activity.set(this.stepsFromHistory());
       if (c.provider_id && c.model) { this.providerId.set(c.provider_id); this.model.set(c.model); }
       this.webEnabled.set(!!c.web_enabled);
       this.refreshApprovals();
@@ -259,17 +278,24 @@ export class Chat {
   /** After the last open approval of this chat is decided: show the outcomes and let the assistant respond. */
   private async continueAfterApprovals(): Promise<void> {
     const id = this.convId();
-    if (id === null || this.streaming()) return;
+    if (id === null) return;
+    if (this.streaming()) { this.resumeAfterStream = id; return; }
+    let unanswered = true;
     try {
-      this.turns.set(this.toTurns((await this.api.conversation(id)).messages));
+      const msgs = (await this.api.conversation(id)).messages;
+      this.turns.set(this.toTurns(msgs));
+      unanswered = msgs.at(-1)?.kind === 'event';  // the reply that was running may already have answered it
     } catch { /* the stream below still answers */ }
-    if (this.pending().length || this.convId() !== id) return;
+    if (!unanswered || this.pending().length || this.convId() !== id || this.streaming()) return;
     this.stick = true;
     await this.runStream({}, `/api/conversations/${id}/continue`);
   }
 
   private async runStream(body: Parameters<typeof streamChat>[0], url: string): Promise<void> {
     this.turns.update((t) => [...t, { key: this.nextKey++, role: 'assistant', parts: [] }]);
+    const resuming = url.endsWith('/continue');
+    if (!resuming) this.activity.set([]);
+    this.addStep({ kind: 'start', label: resuming ? 'Continuing after your decision' : 'Message sent', status: 'done' });
     this.streaming.set(true);
     this.userStopped = false;
     this.abort = new AbortController();
@@ -278,12 +304,23 @@ export class Chat {
     } catch (e) {
       if ((e as Error).name !== 'AbortError') this.error.set((e as Error).message);
     } finally {
+      if (this.userStopped) {
+        this.finishRunning('stopped');
+        this.addStep({ kind: 'stopped', label: 'Stopped by you', status: 'stopped' });
+      } else {
+        this.finishRunning(this.error() ? 'error' : 'done');
+      }
       this.streaming.set(false);
       this.abort = null;
       // an empty assistant turn (error before any output) is noise
       this.turns.update((t) => (t.at(-1)?.role === 'assistant' && !t.at(-1)!.parts.length ? t.slice(0, -1) : t));
       this.refreshApprovals();
       if (this.voiceMode()) this.speakReply();
+      if (this.resumeAfterStream !== null) {
+        const resume = this.resumeAfterStream;
+        this.resumeAfterStream = null;
+        if (resume === this.convId() && !this.userStopped) void this.continueAfterApprovals();
+      }
     }
   }
 
@@ -361,7 +398,21 @@ export class Chat {
         this.convs.touch(ev.id, ev.title);
         if (!this.route.snapshot.paramMap.get('id')) this.router.navigate(['/chat', ev.id], { replaceUrl: true });
         break;
+      case 'step':
+        this.finishRunning();
+        this.addStep({
+          kind: 'thinking', status: 'running',
+          label: ev.round > 1 ? 'Reading the results and thinking' : 'Thinking',
+          detail: `${ev.model} · round ${ev.round}${ev.tools ? ` · ${ev.tools} tools available` : ''}`
+            + (ev.prompt_tokens ? ` · ≈${tokens(ev.prompt_tokens)} tokens` : ''),
+          notes: this.modelNotes(ev), eta: ev.eta_seconds ?? undefined,
+        });
+        break;
       case 'delta':
+        if (this.activity().at(-1)?.kind !== 'writing') {
+          this.finishRunning();
+          this.addStep({ kind: 'writing', label: 'Writing the answer', status: 'running' });
+        }
         this.updateAssistant((parts) => {
           const last = parts.at(-1);
           if (last?.type === 'text') parts[parts.length - 1] = { type: 'text', text: last.text + ev.text };
@@ -369,9 +420,13 @@ export class Chat {
         });
         break;
       case 'tool_call':
+        this.finishRunning();
+        this.addStep({ kind: 'tool', label: toolLabel(ev.name), detail: this.argSummary(ev.arguments) || undefined,
+                       status: 'running', callId: ev.id });
         this.updateAssistant((parts) => parts.push({ type: 'tool', id: ev.id, name: ev.name, args: ev.arguments }));
         break;
       case 'tool_result':
+        this.updateStep((s) => s.callId === ev.id, (s) => ({ ...s, ended: Date.now(), ...this.outcome(ev.content) }));
         this.updateAssistant((parts) => {
           const i = parts.findIndex((p) => p.type === 'tool' && p.id === ev.id);
           if (i >= 0) parts[i] = { ...(parts[i] as Extract<Part, { type: 'tool' }>), result: ev.content };
@@ -379,6 +434,7 @@ export class Chat {
         break;
       case 'browser': {
         const { type: _t, call_id, ...step } = ev;
+        this.updateStep((s) => s.callId === call_id, (s) => ({ ...s, detail: step.step }));
         this.updateAssistant((parts) => {
           const i = parts.findIndex((p) => p.type === 'tool' && p.id === call_id);
           if (i < 0) return;
@@ -392,12 +448,97 @@ export class Chat {
         break;
       }
       case 'approval':
+        this.addStep({ kind: 'approval', label: 'Waiting for your approval', detail: `Request #${ev.id}`,
+                       status: 'waiting', approvalId: ev.id });
         this.refreshApprovals();
+        break;
+      case 'done':
+        this.finishRunning();
+        this.addStep(ev.waiting || this.activity().some((s) => s.kind === 'approval' && s.status === 'waiting')
+          ? { kind: 'done', label: 'Paused until you decide the pending request', status: 'waiting' }
+          : { kind: 'done', label: 'Answer ready', status: 'done' });
         break;
       case 'error':
         this.error.set(ev.message);
+        this.finishRunning('error');
+        { const e = explainError(ev.message, 'reply');
+          this.addStep({ kind: 'error', label: e.title, status: 'error', error: e }); }
         break;
     }
+  }
+
+  // ---- activity panel ----
+  /** Warnings for one model round: a message that nearly fills the model's context, an expected long wait, a model
+   *  running on the CPU, and what makes it big. Numbers come from the server; no content is involved. */
+  private modelNotes(ev: Extract<ChatEvent, { type: 'step' }>): StepNote[] {
+    const notes: StepNote[] = [];
+    const size = ev.prompt_tokens ?? 0;
+    let slow = false;
+    if (ev.context && size > ev.context * 0.85) {
+      notes.push({ level: 'warn', text: `This message is about ${tokens(size)} tokens, ${size > ev.context ? 'more than' : 'nearly'} `
+        + `the ${tokens(ev.context)} this model can hold at once. Parts may be cut off, and little room is left for its answer.` });
+      slow = true;
+    }
+    if (ev.eta_seconds && ev.eta_seconds >= 60) {
+      notes.push({ level: 'warn', text: `Expect about ${duration(ev.eta_seconds)} before it starts answering: here this model `
+        + `has read about ${Math.max(1, Math.round(size / ev.eta_seconds))} tokens a second.` });
+      slow = true;
+    }
+    if (ev.cpu_only && ev.round === 1) {
+      notes.push({ level: 'info', text: "This model runs on this computer's processor (no graphics card), so large messages are slow." });
+      slow ||= size > 3000;
+    }
+    if (slow && ev.tools > 8) {
+      notes.push({ level: 'tip', text: `Most of this message is the descriptions of ${ev.tools} tools. Set "Most connector tools" `
+        + 'for this provider in Settings → Providers (try 5) to make it much faster.' });
+    }
+    return notes;
+  }
+
+  protected toggleActivity(): void {
+    const open = !this.activityOpen();
+    this.activityOpen.set(open);
+    localStorage.setItem(ACTIVITY_KEY, open ? '1' : '0');
+  }
+
+  private addStep(step: Omit<ActivityStep, 'id' | 'started'>): void {
+    const now = Date.now();
+    const timed = step.status === 'running' || step.status === 'waiting';
+    this.activity.update((l) => [...l, { ...step, id: this.stepId++, started: now, ended: timed ? undefined : now }]);
+  }
+
+  /** Close the step that is still running (the next one has started, or the reply ended). */
+  private finishRunning(status: ActivityStep['status'] = 'done'): void {
+    this.updateStep((s) => s.status === 'running', (s) => ({ ...s, status, ended: Date.now() }));
+  }
+
+  private updateStep(match: (s: ActivityStep) => boolean, fn: (s: ActivityStep) => ActivityStep): void {
+    this.activity.update((l) => l.map((s) => (match(s) ? fn(s) : s)));
+  }
+
+  /** For a chat opened from the list: what happened since your last message (no timings are stored). */
+  private stepsFromHistory(): ActivityStep[] {
+    const turns = this.turns();
+    const since = turns.map((t) => t.role).lastIndexOf('user');
+    const steps: ActivityStep[] = [];
+    for (const t of turns.slice(since + 1)) {
+      if (t.role === 'notice') {
+        steps.push({ id: this.stepId++, kind: 'approval', label: 'Approval outcome', detail: this.noticeTitle(t), status: 'done' });
+        continue;
+      }
+      for (const p of t.parts) {
+        if (p.type !== 'tool') continue;
+        steps.push({ id: this.stepId++, kind: 'tool', label: toolLabel(p.name), detail: this.argSummary(p.args) || undefined,
+                     ...(p.result === undefined ? { status: 'done' as const } : this.outcome(p.result)) });
+      }
+    }
+    return steps;
+  }
+
+  /** A finished tool step: done with a result preview, or failed with a plain-language explanation. */
+  private outcome(text: string): Pick<ActivityStep, 'status' | 'result' | 'error'> {
+    if (isErrorResult(text)) return { status: 'error', error: explainError(text, 'tool') };
+    return { status: 'done', result: text.length > 400 ? text.slice(0, 400) + '…' : text };
   }
 
   private updateAssistant(fn: (parts: Part[]) => void): void {
@@ -457,6 +598,15 @@ export class Chat {
     try {
       const r = await this.approvalsApi.decide(a.id, decision);
       this.approvals.update((l) => l.map((x) => (x.id === r.id ? r : x)));
+      this.updateStep((s) => s.approvalId === r.id, (s) => ({
+        ...s, ended: Date.now(), status: r.status === 'approved' ? 'done' : r.status === 'rejected' ? 'stopped' : 'error',
+        label: r.status === 'approved' ? 'Approved by you' : r.status === 'rejected' ? 'Rejected by you' : `Request ${r.status}`,
+      }));
+      // the reply had paused for this decision: once nothing is left waiting, that pause is over
+      if (!this.activity().some((s) => s.kind === 'approval' && s.status === 'waiting')) {
+        this.updateStep((s) => s.kind === 'done' && s.status === 'waiting',
+          (s) => ({ ...s, status: 'done', label: 'Paused for your decision', ended: Date.now() }));
+      }
       if (r.conversation_id === this.convId()) void this.continueAfterApprovals();
       r.status === 'approved' ? this.toasts.ok(approvedToast(r)) : r.status === 'rejected' ? this.toasts.ok('Request rejected') : this.toasts.err(r.result ?? 'Failed');
     } catch (e) {

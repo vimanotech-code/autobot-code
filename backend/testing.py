@@ -25,6 +25,9 @@ class FakeLLM:
         self.requests.append(req)
         if req.url.path.endswith("/models") or req.url.path == "/v1/models":
             return httpx.Response(200, json={"data": [{"id": "m-b"}, {"id": "m-a"}]})
+        if req.url.path == "/api/ps":  # Ollama's "loaded models" endpoint: none loaded (not a chat reply)
+            self.requests.pop()
+            return httpx.Response(200, json={"models": []})
         body = self.responses.pop(0) if self.responses else sse({"choices": [{"delta": {"content": "ok"}}]})
         return httpx.Response(self.status, content=body, headers={"content-type": "text/event-stream"})
 

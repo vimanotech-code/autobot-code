@@ -190,3 +190,40 @@ def test_telegram_chat_does_not_call_the_llm_on_approval_by_default(client, prov
         assert len(notices(client, conv)) == 1  # the outcome waits in the history for the next message
     finally:
         client.ctx.channels.adapters.pop("telegram", None)
+
+
+def test_decision_while_the_model_is_answering_is_not_lost(client, provider, llm):
+    """Approving while the reply is still being written: that reply was based on the chat before the decision, so
+    the agent takes one more round and answers the outcome; nothing is left unanswered."""
+    from app.modules.approvals.service import decide_approval
+    srv = setup(client, llm)
+    seen_by_model: list[str] = []
+    state = {"round": 0}
+
+    async def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.host == "mcp.test":
+            return await srv(req)
+        body = json.loads(req.content)
+        state["round"] += 1
+        seen_by_model.append(json.dumps(body["messages"]))
+        if state["round"] == 1:
+            return httpx.Response(200, content=tool_call("srv__do", {}), headers={"content-type": "text/event-stream"})
+        if state["round"] == 2:  # history is already loaded: the user approves right now
+            async with client.ctx.sessionmaker() as db:
+                from app.modules.approvals.models import Approval
+                from sqlalchemy import select
+                aid = (await db.execute(select(Approval.id))).scalars().first()
+            await decide_approval(client.ctx, aid, True)
+            return httpx.Response(200, content=final("Waiting for your approval."),
+                                  headers={"content-type": "text/event-stream"})
+        return httpx.Response(200, content=final("It ran: do result."), headers={"content-type": "text/event-stream"})
+    client.ctx.http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+    evs = events(client.post("/api/chat", json={"content": "do it"}))
+    assert srv.calls == [("do", {})] and state["round"] == 3
+    assert "Automated notice" not in seen_by_model[1] and "Automated notice" in seen_by_model[2]
+    assert [e["round"] for e in evs if e["type"] == "step"] == [1, 2, 3] and evs[-1]["type"] == "done"
+    conv = next(e["id"] for e in evs if e["type"] == "conversation")
+    last = messages(client, conv)[-1]
+    assert last["role"] == "assistant" and "It ran" in last["content"]
+    assert [e["type"] for e in events(client.post(f"/api/conversations/{conv}/continue"))] == ["done"]  # answered once

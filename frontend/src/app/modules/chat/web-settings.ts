@@ -60,7 +60,7 @@ const SAFE_LABEL: Record<string, string> = { strict: 'Strict', moderate: 'Modera
             <input id="pr" type="range" min="0" max="5" step="1" [ngModel]="v.pages_to_read" (ngModelChange)="patch({ pages_to_read: +$event })" />
             <span class="hint">0 = answer from the result snippets only (fastest). More pages = better answers, slower searches.</span></div>
           <label class="row" style="gap: 10px"><span class="switch"><input type="checkbox" [ngModel]="v.show_window" (ngModelChange)="patch({ show_window: $event })" /><span></span></span>
-            Show the browser window on the computer running Autobot (the chat always shows a live view)</label>
+            Show the browser window on the computer running Vrik (the chat always shows a live view)</label>
         </div>
 
         <div class="row" style="margin-bottom: 18px">

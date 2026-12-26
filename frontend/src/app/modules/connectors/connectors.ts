@@ -119,7 +119,7 @@ const POLICY_LABELS: Record<Policy, string> = { auto: 'Run automatically', ask: 
         <div class="field"><label for="ce">Environment variables <span class="hint">(one per line, NAME=value; stored encrypted)</span></label>
           <textarea id="ce" class="input mono" rows="3" [ngModel]="form().env" (ngModelChange)="patch({ env: $event })"
                     [placeholder]="savedHint('env_names', 'API_KEY=…')"></textarea></div>
-        <div class="banner" role="note">A local connector runs this command on this computer with Autobot's permissions. Only add programs you trust.</div>
+        <div class="banner" role="note">A local connector runs this command on this computer with Vrik's permissions. Only add programs you trust.</div>
       }
 
       <div class="row" style="margin-top: 12px">

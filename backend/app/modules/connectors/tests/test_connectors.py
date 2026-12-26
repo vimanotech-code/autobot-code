@@ -14,7 +14,7 @@ SERVER = str(Path(__file__).with_name("fake_mcp_server.py"))
 @pytest.fixture
 def stdio(client, tmp_path_factory, monkeypatch):
     """A connected local (stdio) connector named 'fake'. Returns (connector json, note file)."""
-    monkeypatch.setenv("AUTOBOT_TEST_PRIVATE", "secret")  # must NOT reach the server process
+    monkeypatch.setenv("VRIK_TEST_PRIVATE", "secret")  # must NOT reach the server process
     # A user folder, NOT the app's data dir (tmp_path): the sandbox hides the data dir from local servers.
     notes = tmp_path_factory.mktemp("user-files") / "notes.txt"
     r = client.post("/api/connectors", json={"name": "fake", "transport": "stdio", "command": sys.executable,
@@ -86,7 +86,7 @@ def test_off_policy_and_disabled_connector_hide_tools(client, provider, llm, std
 
 def test_server_gets_only_its_own_env_and_errors_are_reported(client, provider, llm, stdio):
     client.put(f"/api/connectors/{stdio[0]['id']}/policy", json={"default_policy": "auto"})
-    llm.responses = [tool_call("fake__has_env", {"name": "AUTOBOT_TEST_PRIVATE"}, "a"),
+    llm.responses = [tool_call("fake__has_env", {"name": "VRIK_TEST_PRIVATE"}, "a"),
                      tool_call("fake__has_env", {"name": "NOTE_FILE"}, "b"),
                      tool_call("fake__fail", {}, "c"), final("ok")]
     res = [e["content"] for e in events(client.post("/api/chat", json={"content": "x"})) if e["type"] == "tool_result"]

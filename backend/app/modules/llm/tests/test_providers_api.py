@@ -6,7 +6,7 @@ def test_provider_secrets_never_returned_and_encrypted_at_rest(client, tmp_path)
     body = r.json()
     assert "api_key" not in body and "sk-supersecret1234" not in json.dumps(client.get("/api/providers").json())
     assert body["has_api_key"] and body["api_key_hint"].endswith("1234")
-    assert b"sk-supersecret1234" not in (tmp_path / "autobot.db").read_bytes()
+    assert b"sk-supersecret1234" not in (tmp_path / "vrik.db").read_bytes()
     # omitted key keeps the stored one; empty string clears it
     client.put(f"/api/providers/{body['id']}", json={"name": "oa", "kind": "openai"})
     assert client.get("/api/providers").json()[0]["has_api_key"]

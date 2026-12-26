@@ -1,4 +1,4 @@
-# Autobot - feature log
+# Vrik - feature log
 
 Every feature of the project, grouped by the module that owns it (see each module's `README.md`).
 Status: **Done** = implemented and covered by an automated test or a build check. **Done (not live-tested)** =
@@ -9,9 +9,9 @@ or hardware. Add a row here whenever you add a feature.
 
 | Feature | Status | Notes |
 |---|---|---|
-| Single admin token login | Done | Generated on first start into `backend/data/admin_token`, or `AUTOBOT_ADMIN_TOKEN`. Constant-time compare on every `/api` route. |
-| Encryption at rest | Done | API keys and OAuth tokens are Fernet-encrypted in SQLite; key in `data/secret.key` (mode 0600) or `AUTOBOT_SECRET_KEY`. Secrets are never returned by the API. |
-| Settings via environment | Done | `AUTOBOT_*` variables / `.env` (public URL, data dir, poll interval, max agent steps, history size, CORS). |
+| Single admin token login | Done | Generated on first start into `backend/data/admin_token`, or `VRIK_ADMIN_TOKEN`. Constant-time compare on every `/api` route. |
+| Encryption at rest | Done | API keys and OAuth tokens are Fernet-encrypted in SQLite; key in `data/secret.key` (mode 0600) or `VRIK_SECRET_KEY`. Secrets are never returned by the API. |
+| Settings via environment | Done | `VRIK_*` variables / `.env` (public URL, data dir, poll interval, max agent steps, history size, CORS). |
 | SQLite storage | Done | Tables created on startup; one file under `data/`. |
 | In-process event bus | Done | Modules announce events (e.g. `approval.requested`) instead of importing each other. |
 | Single-process run | Done | `./start.sh`: FastAPI serves the API and the built Angular app; free-port fallback from 8000. |
@@ -42,7 +42,7 @@ or hardware. Add a row here whenever you add a feature.
 | Sidebar: search, rename, delete, grouped by date | Done | Channel badge shows chats that came from Telegram/WhatsApp. |
 | Per-chat provider and model picker | Done | Choice is remembered per browser and per conversation. |
 | Starter suggestions | Done | Shown on an empty chat. |
-| Agent tool loop | Done | Bounded by `AUTOBOT_MAX_AGENT_STEPS`; tool calls are shown inline and are expandable. |
+| Agent tool loop | Done | Bounded by `VRIK_MAX_AGENT_STEPS`; tool calls are shown inline and are expandable. |
 | Mail tools: list, read, send-request | Done | `mail_list`, `mail_read`, `mail_send` (send only creates an approval request). |
 | Prompt-injection hardening | Done | Email text is wrapped in `<untrusted_email>` (closing-tag spoofing neutralised) with standing instructions not to obey it. |
 | Assistant settings | Done | System prompt, default provider/model, temperature, max tokens, mail tools on/off, new-mail notification options. Settings → Assistant. |
@@ -62,7 +62,7 @@ or hardware. Add a row here whenever you add a feature.
 | Untrusted page text | Done | Page text reaches the model wrapped in `<untrusted_web>` with rules not to obey it. |
 | Search engine settings | Done | Settings → Web search: Bing, DuckDuckGo, Google, Startpage, Yahoo or a custom `https://…{q}` URL; fallback to the other engines when one returns nothing; SafeSearch (strict/moderate/off); language/region; pages to read (0-5); show the browser window. Live-tested with every built-in engine. |
 | Test search button | Done | Runs a real search with the form's settings (saved or not) and lists the results, timing and any engine that failed. |
-| One browser per chat | Done | Kept between steps, closed after 5 idle minutes; at most 3 at once. `AUTOBOT_BROWSER_HEADED` and `AUTOBOT_WEB_SEARCH_PAGES` only set the defaults for Settings → Web search. |
+| One browser per chat | Done | Kept between steps, closed after 5 idle minutes; at most 3 at once. `VRIK_BROWSER_HEADED` and `VRIK_WEB_SEARCH_PAGES` only set the defaults for Settings → Web search. |
 
 ## voice - Voice agent (frontend only)
 
@@ -97,8 +97,8 @@ or hardware. Add a row here whenever you add a feature.
 | Per-tool policy | Done | Run automatically / Ask me first (default) / Off. "Auto-run read-only tools" uses the server's `readOnlyHint`. |
 | Approval gate for connector tools | Done | An "ask" tool call becomes an approval request (web card, Approvals page, Telegram buttons, `/approve`); the result is shown on the request. |
 | Untrusted tool output | Done | Results wrapped in `<untrusted_tool>` (closing-tag spoofing neutralised) with standing instructions not to obey them. |
-| Private environment | Done | A stdio server inherits only `PATH`, `HOME`, locale and similar, never Autobot's own secrets. |
-| Sandboxed local servers | Done | bubblewrap: data dir (secret key, admin token, database) and `.env` hidden, install dir read-only, own `/proc`, private working dir. Refuses to start without `bwrap` unless `AUTOBOT_MCP_SANDBOX=false`. Linux only. |
+| Private environment | Done | A stdio server inherits only `PATH`, `HOME`, locale and similar, never Vrik's own secrets. |
+| Sandboxed local servers | Done | bubblewrap: data dir (secret key, admin token, database) and `.env` hidden, install dir read-only, own `/proc`, private working dir. Refuses to start without `bwrap` unless `VRIK_MCP_SANDBOX=false`. Linux only. |
 | Connection status and recovery | Done | Errors shown on the card; a crashed local server restarts on the next call; sessions close on edit, delete and shutdown. |
 | Unambiguous tool names | Done | Safe connector names; unsafe tool names get a hash suffix; colliding names are blocked, never "first wins". |
 | Tool descriptions treated as data | Done | Length limits, hidden-character stripping, `<untrusted_tool_description>` wrapping; changed tools flagged for review and auto-run revoked. |
@@ -143,7 +143,7 @@ or hardware. Add a row here whenever you add a feature.
 - Single-user design: one admin token, no per-user accounts. Put HTTPS in front of it before exposing it.
 - Telegram/WhatsApp replies arrive as one plain-text message when the model finishes (no live edit-streaming).
 - No long-term memory or summarisation beyond the last 40 messages.
-- Unsandboxed local MCP servers (`AUTOBOT_MCP_SANDBOX=false`) can leave processes behind by starting them in a new session; no CPU/memory limits for MCP servers.
+- Unsandboxed local MCP servers (`VRIK_MCP_SANDBOX=false`) can leave processes behind by starting them in a new session; no CPU/memory limits for MCP servers.
 - Connectors: tools only (no MCP resources, prompts or sampling); no OAuth sign-in flow for remote servers (use a token header); legacy HTTP+SSE servers are not supported.
 - WhatsApp uses the official Cloud API only (unofficial libraries risk number bans).
 - Gmail `gmail.send` / `gmail.readonly` are restricted scopes: personal "Testing" mode works, public distribution needs Google verification.

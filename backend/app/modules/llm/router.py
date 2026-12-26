@@ -25,12 +25,29 @@ class ProviderIn(BaseModel):
     api_key: str | None = None  # None = keep existing, "" = clear
     default_model: str | None = None
     enabled: bool = True
+    max_connector_tools: int | None = Field(default=None, ge=0, le=128)  # None = use the assistant setting
+    fallback_provider_id: int | None = None  # None = never switch to another provider
+    fallback_after_seconds: int | None = Field(default=None, ge=10, le=900)  # None = runtime.DEFAULT_FALLBACK_SECONDS
+
+
+SWITCH_FIELDS = ("max_connector_tools", "fallback_provider_id", "fallback_after_seconds")
+
+
+async def _check_fallback(db, body: ProviderIn, pid: int | None) -> None:
+    fid = body.fallback_provider_id
+    if fid is None:
+        return
+    if fid == pid:
+        raise HTTPException(422, "A provider cannot switch to itself")
+    if not await db.get(Provider, fid):
+        raise HTTPException(422, "The provider to switch to does not exist")
 
 
 def _prov(ctx, p: Provider) -> dict:
     key = ctx.vault.decrypt(p.api_key_enc) if p.api_key_enc else None
     return {"id": p.id, "name": p.name, "kind": p.kind, "base_url": p.base_url,
-            "default_model": p.default_model, "enabled": p.enabled,
+            "default_model": p.default_model, "enabled": p.enabled, "max_connector_tools": p.max_connector_tools,
+            "fallback_provider_id": p.fallback_provider_id, "fallback_after_seconds": p.fallback_after_seconds,
             "has_api_key": bool(key), "api_key_hint": mask_hint(key)}
 
 
@@ -54,8 +71,12 @@ async def create_provider(body: ProviderIn, request: Request):
     async with ctx.sessionmaker() as db:
         if (await db.execute(select(Provider).where(Provider.name == body.name))).scalar_one_or_none():
             raise HTTPException(409, "A provider with that name already exists")
+        await _check_fallback(db, body, None)
         p = Provider(name=body.name, kind=body.kind, base_url=body.base_url or None,
                      default_model=body.default_model or None, enabled=body.enabled,
+                     max_connector_tools=body.max_connector_tools,
+                     fallback_provider_id=body.fallback_provider_id,
+                     fallback_after_seconds=body.fallback_after_seconds,
                      api_key_enc=ctx.vault.encrypt(body.api_key) if body.api_key else None)
         db.add(p)
         await db.commit()
@@ -71,6 +92,10 @@ async def update_provider(pid: int, body: ProviderIn, request: Request):
             raise HTTPException(404, "Provider not found")
         p.name, p.kind, p.base_url = body.name, body.kind, body.base_url or None
         p.default_model, p.enabled = body.default_model or None, body.enabled
+        await _check_fallback(db, body, pid)
+        for field in SWITCH_FIELDS:  # left out (e.g. an older client) = keep the saved value
+            if field in body.model_fields_set:
+                setattr(p, field, getattr(body, field))
         if body.api_key is not None:
             p.api_key_enc = ctx.vault.encrypt(body.api_key) if body.api_key else None
         await db.commit()
@@ -83,6 +108,8 @@ async def delete_provider(pid: int, request: Request):
         p = await db.get(Provider, pid)
         if p:
             await db.delete(p)
+            for other in (await db.execute(select(Provider).where(Provider.fallback_provider_id == pid))).scalars():
+                other.fallback_provider_id = None  # nothing to switch to any more
             await db.commit()
 
 

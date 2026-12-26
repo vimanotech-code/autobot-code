@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from typing import AsyncIterator
 
 from sqlalchemy import select
@@ -13,6 +14,7 @@ from ...kernel.events import APPROVAL_REQUESTED
 from ..llm.base import ChatMessage, Done, LLMError, TextDelta, ToolCall, ToolCallEvent
 from ..llm.models import Provider
 from ..llm.registry import build_client
+from ..llm.runtime import estimate_tokens, ollama_runtime, read_speed, record_read_speed, switch_wait
 from ..approvals.models import Approval
 from .models import Conversation, Message
 from .tools import ToolResult, TurnState, available_tools, execute_tool
@@ -48,6 +50,48 @@ async def resolve_llm(ctx: Ctx, conv: Conversation, provider_id: int | None = No
     return prov, build_client(ctx.http, prov, key), use_model, s
 
 
+class NoAnswerYet(Exception):
+    """The model produced nothing (no text, no tool call) within the switch-over wait."""
+
+
+async def _first_output_within(stream, seconds: float | None):
+    """Pass the model's events through; if neither text nor a tool call arrives within `seconds`, stop the request
+    and raise NoAnswerYet. Once the model has started answering there is no time limit."""
+    if seconds is None:
+        async for ev in stream:
+            yield ev
+        return
+    it = stream.__aiter__()
+    deadline = time.monotonic() + seconds
+    try:
+        while True:
+            try:
+                ev = await asyncio.wait_for(it.__anext__(), max(0.0, deadline - time.monotonic()))
+            except StopAsyncIteration:
+                return
+            except asyncio.TimeoutError:
+                raise NoAnswerYet() from None
+            yield ev
+            if isinstance(ev, (TextDelta, ToolCallEvent)):
+                break
+        async for ev in it:
+            yield ev
+    finally:
+        close = getattr(it, "aclose", None)
+        if close:
+            await close()
+
+
+async def _fallback_for(ctx: Ctx, prov: Provider):
+    """The enabled provider this one switches to, with its client and default model; None when there is none."""
+    async with ctx.sessionmaker() as db:
+        other = await db.get(Provider, prov.fallback_provider_id) if prov.fallback_provider_id else None
+    if not other or other.id == prov.id or not other.enabled or not other.default_model:
+        return None
+    key = ctx.vault.decrypt(other.api_key_enc) if other.api_key_enc else None
+    return other, build_client(ctx.http, other, key), other.default_model
+
+
 def _history(rows: list[Message], limit: int) -> list[ChatMessage]:
     rows = rows[-limit:]
     # Never start mid tool-exchange: providers reject orphaned tool results.
@@ -74,40 +118,90 @@ async def run_agent(ctx: Ctx, conversation_id: int, *, provider_id: int | None =
         yield {"type": "error", "message": str(exc)}
         return
 
-    tools, addendum = await available_tools(ctx, s, bool(conv.web_enabled), prov.kind)
-    turn = TurnState(offered={t.name for t in tools},
-                     max_connector_calls=int(s.get("max_connector_calls_per_turn", 20)))
-    system = "\n\n".join(x for x in [s["system_prompt"], CHANNEL_HINTS.get(conv.channel), addendum] if x)
+    turn = TurnState(max_connector_calls=int(s.get("max_connector_calls_per_turn", 20)))
 
-    for _ in range(ctx.settings.max_agent_steps):
+    async def prepare(prov):
+        """Tools, system prompt and runtime facts for one provider (they differ per provider: tool limits, kind)."""
+        tools, addendum = await available_tools(ctx, s, bool(conv.web_enabled), prov.kind, prov.max_connector_tools)
+        system = "\n\n".join(x for x in [s["system_prompt"], CHANNEL_HINTS.get(conv.channel), addendum] if x)
+        return tools, system
+
+    tools, system = await prepare(prov)
+    turn.offered = {t.name for t in tools}
+    runtime = await ollama_runtime(ctx, prov, use_model)
+    switched = False  # at most one switch-over per turn, and never back
+    for step in range(ctx.settings.max_agent_steps):
         async with ctx.sessionmaker() as db:
             rows = list((await db.execute(select(Message).where(
                 Message.conversation_id == conversation_id).order_by(Message.id))).scalars())
         history = _history(rows, ctx.settings.history_messages)
+        seen = rows[-1].id if rows else 0  # the model's view of the chat this round ends here
+        while True:  # one request to the model; asked again (once) on the fallback provider if this one never answers
+            # For the activity panel: the model is now reading round N (nothing else streams until it answers).
+            # Sizes, the model's context and the expected wait let it warn about slow or overfull requests.
+            size = estimate_tokens(system, history, tools)
+            speed = await read_speed(ctx, prov.id, use_model)
+            wait = None if switched else switch_wait(prov)
+            yield {"type": "step", "phase": "thinking", "round": step + 1, "provider": prov.name, "model": use_model,
+                   "tools": len(tools), "prompt_tokens": size, "context": runtime.get("context"),
+                   "cpu_only": runtime.get("cpu_only"), "eta_seconds": round(size / speed) if speed else None,
+                   "switch_after": wait}
+            started, first_output = time.monotonic(), None
 
-        text_parts: list[str] = []
-        calls: list[ToolCall] = []
-        try:
-            async for ev in client.stream(model=use_model, messages=history, system=system, tools=tools or None,
-                                          temperature=s.get("temperature"), max_tokens=s.get("max_tokens")):
-                if isinstance(ev, TextDelta):
-                    text_parts.append(ev.text)
-                    yield {"type": "delta", "text": ev.text}
-                elif isinstance(ev, ToolCallEvent):
-                    calls.append(ev.call)
-                elif isinstance(ev, Done):
-                    pass
-        except LLMError as exc:
-            log.warning("LLM error (provider=%s model=%s): %s", prov.name, use_model, str(exc).replace("\n", " ")[:500])
-            await _save_assistant(ctx, conversation_id, "".join(text_parts), [])
-            yield {"type": "error", "message": str(exc)}
-            return
-        except asyncio.CancelledError:  # client pressed Stop: keep what was generated
-            await _save_assistant(ctx, conversation_id, "".join(text_parts), [])
-            raise
+            text_parts: list[str] = []
+            calls: list[ToolCall] = []
+            reason = None
+            try:
+                stream = client.stream(model=use_model, messages=history, system=system, tools=tools or None,
+                                       temperature=s.get("temperature"), max_tokens=s.get("max_tokens"))
+                async for ev in _first_output_within(stream, wait):
+                    if first_output is None and isinstance(ev, (TextDelta, ToolCallEvent)):
+                        first_output = time.monotonic() - started
+                        await record_read_speed(ctx, prov.id, use_model, size, first_output)
+                    if isinstance(ev, TextDelta):
+                        text_parts.append(ev.text)
+                        yield {"type": "delta", "text": ev.text}
+                    elif isinstance(ev, ToolCallEvent):
+                        calls.append(ev.call)
+                    elif isinstance(ev, Done):
+                        pass
+            except NoAnswerYet:
+                reason = "slow"
+                log.info("No answer from provider=%s model=%s after %ss", prov.name, use_model, wait)
+            except LLMError as exc:
+                log.warning("LLM error (provider=%s model=%s): %s", prov.name, use_model,
+                            str(exc).replace("\n", " ")[:500])
+                if wait is None or first_output is not None:  # no switch-over, or it had already started answering
+                    await _save_assistant(ctx, conversation_id, "".join(text_parts), [])
+                    yield {"type": "error", "message": str(exc)}
+                    return
+                reason, error = "error", str(exc)
+            except asyncio.CancelledError:  # client pressed Stop: keep what was generated
+                await _save_assistant(ctx, conversation_id, "".join(text_parts), [])
+                raise
+            if reason is None:
+                break
+            backup = await _fallback_for(ctx, prov)
+            if not backup:
+                yield {"type": "error", "message": error if reason == "error" else
+                       f"{prov.name} ({use_model}) did not start answering within {wait} seconds, and the provider "
+                       "set to take over is missing, turned off or has no default model."}
+                return
+            switch = {"type": "switch", "reason": reason, "after_seconds": wait, "from_provider": prov.name,
+                      "from_model": use_model}
+            if reason == "error":
+                switch["error"] = error[:500]
+            prov, client, use_model = backup
+            tools, system = await prepare(prov)
+            turn.offered = {t.name for t in tools}
+            runtime = await ollama_runtime(ctx, prov, use_model)
+            switched = True
+            yield {**switch, "provider": prov.name, "model": use_model}
 
         msg_id = await _save_assistant(ctx, conversation_id, "".join(text_parts), calls)
         if not calls:
+            if await _outcome_since(ctx, conversation_id, seen):
+                continue  # an approval was decided while the model was answering: let it see the outcome
             yield {"type": "done", "message_id": msg_id}
             return
 
@@ -132,6 +226,14 @@ async def run_agent(ctx: Ctx, conversation_id: int, *, provider_id: int | None =
                 yield {"type": "approval", "id": result.approval_id, "action": call.name,
                        "payload": result.approval_payload}
     yield {"type": "error", "message": f"Stopped after {ctx.settings.max_agent_steps} tool steps."}
+
+
+async def _outcome_since(ctx: Ctx, conversation_id: int, after_id: int) -> bool:
+    """Whether an approval outcome notice was added to the chat after the model's history was read."""
+    async with ctx.sessionmaker() as db:
+        return (await db.execute(select(Message.id).where(
+            Message.conversation_id == conversation_id, Message.kind == "event", Message.id > after_id
+        ).limit(1))).first() is not None
 
 
 async def open_approvals(ctx: Ctx, conversation_id: int) -> int:

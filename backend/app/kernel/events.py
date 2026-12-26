@@ -6,7 +6,7 @@ import logging
 from collections import defaultdict
 from typing import Any, Awaitable, Callable
 
-log = logging.getLogger("autobot.events")
+log = logging.getLogger("vrik.events")
 Handler = Callable[..., Awaitable[Any]]
 
 # Event names, in one place so publishers and subscribers agree.

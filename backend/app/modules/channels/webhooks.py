@@ -14,7 +14,7 @@ from .models import ChannelConfig
 from .whatsapp import WhatsAppAdapter, parse_webhook, verify_signature
 
 router = APIRouter()
-log = logging.getLogger("autobot.public")
+log = logging.getLogger("vrik.public")
 _bg: set[asyncio.Task] = set()
 
 

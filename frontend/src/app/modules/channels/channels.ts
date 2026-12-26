@@ -77,7 +77,7 @@ interface Draft { enabled: boolean; allow: string; config: Record<string, string
               Verify token: @if (verifyToken()) { <code>{{ verifyToken() }}</code> <button class="btn sm ghost" (click)="copy(verifyToken()!)">Copy</button> }
               @else { <button class="btn sm" (click)="loadVerify()">Reveal</button> }<br />
               <span class="hint">Meta needs a public HTTPS URL - use a tunnel such as Cloudflare Tunnel or ngrok while developing, and set
-                <code>AUTOBOT_PUBLIC_URL</code> to match. Subscribe to the <code>messages</code> field.</span>
+                <code>VRIK_PUBLIC_URL</code> to match. Subscribe to the <code>messages</code> field.</span>
             </div>
           }
 

@@ -1,4 +1,4 @@
-# Autobot - self-hosted automation chatbot
+# Vrik - self-hosted automation chatbot
 
 One assistant, reachable from a **ChatGPT/Claude-style web app**, **Telegram** and **WhatsApp**, that can read and
 (with your approval) send **Gmail / Outlook** mail, powered by **any LLM you configure**: OpenAI, Anthropic Claude,
@@ -28,7 +28,7 @@ Then, in the app: **Settings → LLM providers** → add a provider → chat.
 |---|---|---|
 | LLMs | Settings → LLM providers | API key (none for Ollama). Models are listed live from the provider; any model id can be typed. |
 | Telegram | Settings → Channels | Token from @BotFather. Long polling: no public URL needed. Message the bot `/whoami`, put that id on the allow-list. |
-| WhatsApp | Settings → Channels | Meta Cloud API: phone number ID, access token, **app secret**. Point Meta's webhook at `<public url>/webhooks/whatsapp` (shown in the UI with the verify token). Needs public HTTPS, e.g. Cloudflare Tunnel; set `AUTOBOT_PUBLIC_URL` to match. |
+| WhatsApp | Settings → Channels | Meta Cloud API: phone number ID, access token, **app secret**. Point Meta's webhook at `<public url>/webhooks/whatsapp` (shown in the UI with the verify token). Needs public HTTPS, e.g. Cloudflare Tunnel; set `VRIK_PUBLIC_URL` to match. |
 | Gmail | Settings → Mail | Google Cloud OAuth client (Web). Redirect URI is shown in the UI. Scopes: `gmail.readonly`, `gmail.send`. |
 | Outlook / M365 | Settings → Mail | Entra app registration; delegated Graph permissions `Mail.Read`, `Mail.Send`, `User.Read`, `offline_access`. |
 
@@ -83,7 +83,7 @@ against OpenClaw-style agents in 2026. The design assumes the model *can* be tri
    `X-Hub-Signature-256`; unsigned requests get 403. Retried webhooks are de-duplicated.
 5. API keys and OAuth tokens are Fernet-encrypted in SQLite (key in `data/secret.key`, mode 0600) and are never returned by the API.
 6. All `/api` routes need the admin token (constant-time compare). Model output is rendered through `marked` + DOMPurify.
-7. Bound the blast radius: the tool loop is capped (`AUTOBOT_MAX_AGENT_STEPS`), recipients per email are capped at 5.
+7. Bound the blast radius: the tool loop is capped (`VRIK_MAX_AGENT_STEPS`), recipients per email are capped at 5.
 
 ## Honest limitations
 

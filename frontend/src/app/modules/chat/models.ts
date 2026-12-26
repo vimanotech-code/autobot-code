@@ -20,6 +20,12 @@ export type ChatEvent =
   | { type: 'tool_result'; id: string; name: string; content: string }
   | { type: 'approval'; id: number; action: string; payload: Approval['payload'] }
   | ({ type: 'browser'; call_id: string } & BrowserStep)
+  | {
+      type: 'step'; phase: 'thinking'; round: number; provider: string; model: string; tools: number;
+      /** Rough size of what the model must read first; its working context and CPU-only flag (Ollama, when known);
+       *  the expected seconds before it starts answering, learned from earlier replies. */
+      prompt_tokens?: number; context?: number | null; cpu_only?: boolean | null; eta_seconds?: number | null;
+    }
   | { type: 'done'; message_id: number | null; waiting?: boolean }
   | { type: 'error'; message: string };
 

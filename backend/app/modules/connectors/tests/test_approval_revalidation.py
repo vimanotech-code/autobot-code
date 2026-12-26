@@ -141,7 +141,7 @@ def test_existing_database_is_upgraded(tmp_path):
 
     from app.kernel.config import Settings
     from app.main import create_app
-    db = sqlite3.connect(tmp_path / "autobot.db")
+    db = sqlite3.connect(tmp_path / "vrik.db")
     db.execute("CREATE TABLE connectors (id INTEGER PRIMARY KEY, name VARCHAR(40) UNIQUE, transport VARCHAR(16), "
                "url VARCHAR(500), command VARCHAR(500), args JSON, secrets_enc TEXT, enabled BOOLEAN, "
                "default_policy VARCHAR(8), tool_policy JSON, tools JSON, server_info JSON, last_error TEXT, "
@@ -154,5 +154,5 @@ def test_existing_database_is_upgraded(tmp_path):
     with TestClient(create_app(Settings(data_dir=tmp_path, admin_token="t", cors_origins=[]))) as c:
         rows = c.get("/api/connectors", headers={"Authorization": "Bearer t"}).json()
         assert [r["config_version"] for r in rows] == [1, 1]
-    uids = [r[0] for r in sqlite3.connect(tmp_path / "autobot.db").execute("SELECT uid FROM connectors")]
+    uids = [r[0] for r in sqlite3.connect(tmp_path / "vrik.db").execute("SELECT uid FROM connectors")]
     assert all(len(u) == 32 for u in uids) and len(set(uids)) == 2

@@ -14,7 +14,7 @@ from ..chat.agent import add_user_message, continue_after_approvals, run_agent
 from ..chat.models import Conversation
 from .models import ChannelConfig
 
-log = logging.getLogger("autobot.channels")
+log = logging.getLogger("vrik.channels")
 _locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
 HELP = ("Commands:\n/new - start a fresh conversation\n/web on|off - let this chat search and browse the web\n/approve <id> - approve a pending action\n"

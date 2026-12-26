@@ -10,7 +10,7 @@ from ..mail.accounts import list_accounts
 from ..mail.factory import mail_client
 from .notify import notify_target
 
-log = logging.getLogger("autobot.mail")
+log = logging.getLogger("vrik.mail")
 
 
 async def run_poller(ctx: Ctx) -> None:

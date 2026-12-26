@@ -1,3 +1,4 @@
+<div class="main">
 <header class="head">
   <div class="picker">
     <button class="btn ghost model-btn" (click)="togglePicker()" [attr.aria-expanded]="pickerOpen()" aria-haspopup="dialog">
@@ -29,6 +30,10 @@
       </div>
     }
   </div>
+  <button class="btn ghost sm activity-btn" (click)="toggleActivity()" [attr.aria-expanded]="activityOpen()"
+          aria-controls="activity" [class.busy]="streaming()" title="Show what the assistant is doing">
+    @if (streaming()) { <i class="pulse" aria-hidden="true"></i> } Activity
+  </button>
 </header>
 
 <div class="scroller" #scroller (scroll)="onScroll($event)" (click)="onThreadClick($event)">
@@ -95,13 +100,18 @@
       </div>
     }
 
-    @if (error()) { <div class="banner err" role="alert">{{ error() }}</div> }
+    @if (errorInfo(); as e) {
+      <div class="banner err" role="alert">
+        <strong>{{ e.title }}</strong> {{ e.hint }}
+        <details class="err-details"><summary>Technical details</summary><pre>{{ e.technical }}</pre></details>
+      </div>
+    } @else if (error()) { <div class="banner err" role="alert">{{ error() }}</div> }
   </div>
 </div>
 
 <form class="composer-wrap" (ngSubmit)="send()">
   <div class="composer">
-    <textarea #box rows="1" class="box" placeholder="Message Autobot…" aria-label="Message"
+    <textarea #box rows="1" class="box" placeholder="Message Vrik…" aria-label="Message"
               [ngModel]="draft()" (ngModelChange)="draft.set($event); grow()" name="draft"
               (keydown)="onKey($event)"></textarea>
     <button type="button" class="web" [class.on]="webEnabled()" (click)="toggleWeb()" [attr.aria-pressed]="webEnabled()"
@@ -111,7 +121,7 @@
     @if (voice.canListen) {
       <button type="button" class="mic" [class.on]="voiceMode()" (click)="toggleVoice()"
               [attr.aria-pressed]="voiceMode()" [attr.aria-label]="voiceMode() ? 'Stop voice mode' : 'Start voice mode'"
-              [title]="voiceMode() ? 'Stop voice mode' : 'Talk to Autobot'">
+              [title]="voiceMode() ? 'Stop voice mode' : 'Talk to Vrik'">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
       </button>
     }
@@ -125,3 +135,10 @@
   @if (webEnabled()) { <p class="hint foot web-hint">🌐 Web is on: the assistant may search and browse; you will see its browser live. Logins and payments are left to you.</p> }
   <p class="hint foot">Enter to send, Shift+Enter for a new line. Outgoing email and connector actions you mark “ask” need your approval.</p>
 </form>
+</div>
+
+@if (activityOpen()) {
+  <aside id="activity" class="activity" aria-label="Agent activity">
+    <app-activity [steps]="activity()" [running]="streaming()" (closed)="toggleActivity()" />
+  </aside>
+}

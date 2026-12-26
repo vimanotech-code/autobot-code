@@ -122,7 +122,7 @@ def test_existing_database_gets_web_column(tmp_path):
 
     from app.kernel.config import Settings
     from app.main import create_app
-    db = sqlite3.connect(tmp_path / "autobot.db")
+    db = sqlite3.connect(tmp_path / "vrik.db")
     db.execute("CREATE TABLE conversations (id INTEGER PRIMARY KEY, title VARCHAR(200), channel VARCHAR(32), "
                "external_id VARCHAR(120), provider_id INTEGER, model VARCHAR(200), created_at DATETIME, updated_at DATETIME)")
     db.execute("INSERT INTO conversations (id, title, channel, created_at, updated_at) VALUES (1, 'old chat', 'web', '2026-12-01 10:00:00', '2026-12-01 10:00:00')")

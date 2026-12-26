@@ -8,7 +8,7 @@ import httpx
 
 from .base import ChannelAdapter, chunk_text
 
-log = logging.getLogger("autobot.telegram")
+log = logging.getLogger("vrik.telegram")
 
 
 class TelegramAdapter(ChannelAdapter):

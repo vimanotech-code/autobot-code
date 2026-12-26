@@ -32,7 +32,7 @@ def test_gmail_connect_flow_pkce_and_encrypted_tokens(client, tmp_path):
     form = calls[0].content.decode()
     assert "code_verifier=" in form and "client_secret=csecret" in form
     assert client.get("/api/mail").json()["accounts"][0]["email"] == "me@gmail.com"
-    raw = (tmp_path / "autobot.db").read_bytes()
+    raw = (tmp_path / "vrik.db").read_bytes()
     assert b"refresh_token" not in raw and b"csecret" not in raw  # neither tokens nor client secret in clear
     import asyncio
     from app.modules.mail.models import MailAccount

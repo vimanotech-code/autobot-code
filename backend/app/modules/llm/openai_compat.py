@@ -21,7 +21,7 @@ class OpenAICompatClient(LLMClient):
         if self.api_key:
             h["Authorization"] = f"Bearer {self.api_key}"
         if self.kind == "openrouter":
-            h["X-Title"] = "Autobot"
+            h["X-Title"] = "Vrik"
         return h
 
     @staticmethod

@@ -1,16 +1,16 @@
 """Isolation for local (stdio) MCP servers.
 
-A stdio server runs as Autobot's own OS user, so without isolation it can read everything Autobot can: the
+A stdio server runs as Vrik's own OS user, so without isolation it can read everything Vrik can: the
 encryption key and admin token in the data directory, `.env` files, and (through /proc/<pid>/environ) secrets
-passed to Autobot as environment variables. Changing the working directory alone does not stop any of that.
+passed to Vrik as environment variables. Changing the working directory alone does not stop any of that.
 
 On Linux the server is started inside bubblewrap (`bwrap`) with:
 - its own mount namespace: the data directory is replaced by an empty tmpfs, `.env` files by /dev/null, and the
-  Autobot install directory is read-only (so a server cannot plant code that Autobot would later run);
-- its own PID namespace and /proc: Autobot's process and its environment are not visible;
-- a private working directory outside the Autobot tree; it dies with Autobot.
+  Vrik install directory is read-only (so a server cannot plant code that Vrik would later run);
+- its own PID namespace and /proc: Vrik's process and its environment are not visible;
+- a private working directory outside the Vrik tree; it dies with Vrik.
 
-If bubblewrap is missing or sandboxing is turned off (AUTOBOT_MCP_SANDBOX=false), local servers are refused, or
+If bubblewrap is missing or sandboxing is turned off (VRIK_MCP_SANDBOX=false), local servers are refused, or
 run unsandboxed when explicitly turned off. Still not isolated, by design: the rest of the user's files (the home
 directory is readable and writable) and the network. See README.md."""
 from __future__ import annotations
@@ -22,13 +22,13 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-# backend/app/modules/connectors/sandbox.py -> the Autobot checkout (holds backend/ and frontend/)
+# backend/app/modules/connectors/sandbox.py -> the Vrik checkout (holds backend/ and frontend/)
 INSTALL_DIR = Path(__file__).resolve().parents[4]
 BACKEND_DIR = Path(__file__).resolve().parents[3]
 
-INSTALL_HINT = ("Local connectors run inside a bubblewrap sandbox so they cannot read Autobot's secrets, but "
+INSTALL_HINT = ("Local connectors run inside a bubblewrap sandbox so they cannot read Vrik's secrets, but "
                 "`bwrap` was not found. Install it (Ubuntu/Debian: sudo apt install bubblewrap), or set "
-                "AUTOBOT_MCP_SANDBOX=false to run local connectors without isolation (not recommended).")
+                "VRIK_MCP_SANDBOX=false to run local connectors without isolation (not recommended).")
 
 
 class SandboxError(Exception):
@@ -45,8 +45,12 @@ class SandboxPolicy:
 
 
 def workdir_for(name: str) -> Path:
-    """A private working directory per connector, outside the Autobot tree and the data directory."""
-    base = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "autobot" / "mcp"
+    """A private working directory per connector, outside the Vrik tree and the data directory."""
+    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+    base, legacy = cache / "vrik" / "mcp", cache / "autobot" / "mcp"  # "autobot": the project's old name
+    if legacy.is_dir() and not base.exists():  # keep files local servers stored there (e.g. a memory server)
+        base.parent.mkdir(parents=True, exist_ok=True)
+        legacy.rename(base)
     return base / (re.sub(r"[^a-z0-9_-]", "_", name.lower()) or "connector")
 
 
@@ -73,7 +77,7 @@ def wrap(policy: SandboxPolicy, argv: list[str]) -> list[str]:
     if not policy.enabled:
         return argv
     if not sys.platform.startswith("linux"):
-        raise SandboxError("Local connectors can only be sandboxed on Linux. Set AUTOBOT_MCP_SANDBOX=false to run "
+        raise SandboxError("Local connectors can only be sandboxed on Linux. Set VRIK_MCP_SANDBOX=false to run "
                            "them without isolation (not recommended).")
     bwrap = shutil.which("bwrap")
     if not bwrap:

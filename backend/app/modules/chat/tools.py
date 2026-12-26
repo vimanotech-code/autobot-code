@@ -21,7 +21,7 @@ from ..mail.factory import mail_client
 from ..mail.models import MailAccount
 from . import browser
 
-log = logging.getLogger("autobot.tools")
+log = logging.getLogger("vrik.tools")
 
 MAX_BODY = 8000
 # Most tools one request may define. OpenAI documents 128; the others are held to the same bound so a turn never
@@ -131,11 +131,13 @@ class ToolResult:
 
 
 async def available_tools(ctx: Ctx, agent_settings: dict, web_enabled: bool = False,
-                          provider_kind: str | None = None) -> tuple[list[ToolSpec], str]:
+                          provider_kind: str | None = None,
+                          provider_max: int | None = None) -> tuple[list[ToolSpec], str]:
     """Return (tool specs, system-prompt addendum). Web tools need the chat's own switch AND the global one.
 
     Connector tools are already filtered (enabled connector, policy not off, unique valid name, valid schema) before
-    they are counted; then at most `max_connector_tools`, and never more than the provider's limit in total. Built-in
+    they are counted; then at most `max_connector_tools` (and the provider's own `provider_max`, when it has one),
+    and never more than the provider kind's limit in total. Built-in
     tools are never dropped. Omitted connector tools are named to the model and logged, never silently lost."""
     tools: list[ToolSpec] = []
     prompts: list[str] = []
@@ -151,7 +153,10 @@ async def available_tools(ctx: Ctx, agent_settings: dict, web_enabled: bool = Fa
     if agent_settings.get("connector_tools_enabled", True):
         extra = await connectors.available_tools(ctx)
         limit = PROVIDER_TOOL_LIMITS.get(provider_kind or "", DEFAULT_TOOL_LIMIT)
-        budget = max(0, min(int(agent_settings.get("max_connector_tools", 40)), limit - len(tools)))
+        wanted = int(agent_settings.get("max_connector_tools", 40))
+        if provider_max is not None:
+            wanted = min(wanted, provider_max)
+        budget = max(0, min(wanted, limit - len(tools)))
         shown, left_out = extra[:budget], extra[budget:]
         if shown:
             tools += [ToolSpec(t.name, t.description, t.parameters) for t in shown]
@@ -161,7 +166,8 @@ async def available_tools(ctx: Ctx, agent_settings: dict, web_enabled: bool = Fa
             log.warning("tool limit: %d connector tools not offered this turn (limit %d)", len(left_out), budget)
             prompts.append(f"TOOL LIMIT: {len(left_out)} connector tools are not available in this turn because of "
                            f"the tool limit ({budget}); if the user needs one, tell them which (they can raise the "
-                           f"limit in Settings → Assistant or switch tools off): {names}")
+                           f"limit in Settings → Assistant or for this provider in Settings → Providers, or switch "
+                           f"tools off): {names}")
     return tools, "\n\n".join(prompts)
 
 

@@ -9,7 +9,7 @@ import { Auth } from '../core/auth';
   template: `
     <form class="box card" (ngSubmit)="submit()">
       <div class="logo" aria-hidden="true">◍</div>
-      <h1>Autobot</h1>
+      <h1>Vrik</h1>
       <p class="hint">Enter the admin token to continue. It was printed when the backend first started and is stored in
         <code>backend/data/admin_token</code>.</p>
       @if (error()) { <div class="banner err" role="alert">{{ error() }}</div> }

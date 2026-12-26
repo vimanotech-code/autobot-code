@@ -4,16 +4,16 @@ export type Theme = 'light' | 'dark' | 'system';
 
 @Injectable({ providedIn: 'root' })
 export class Theming {
-  readonly theme = signal<Theme>((localStorage.getItem('autobot.theme') as Theme) || 'system');
+  readonly theme = signal<Theme>((localStorage.getItem('vrik.theme') as Theme) || 'system');
 
   cycle(): void {
     const next: Theme = ({ system: 'light', light: 'dark', dark: 'system' } as const)[this.theme()];
     this.theme.set(next);
     if (next === 'system') {
-      localStorage.removeItem('autobot.theme');
+      localStorage.removeItem('vrik.theme');
       delete document.documentElement.dataset['theme'];
     } else {
-      localStorage.setItem('autobot.theme', next);
+      localStorage.setItem('vrik.theme', next);
       document.documentElement.dataset['theme'] = next;
     }
   }

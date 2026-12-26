@@ -17,7 +17,7 @@ from .security import Vault
 
 
 DEFAULT_SYSTEM_PROMPT = (
-    "You are Autobot, a helpful personal automation assistant. Be concise and accurate. "
+    "You are Vrik, a helpful personal automation assistant. Be concise and accurate. "
     "You can reach the user through a web chat, Telegram and WhatsApp, and you may be able to "
     "read and send email through connected mailboxes and search and browse the web using tools."
 )

@@ -1,7 +1,7 @@
 """Connector sessions and the module's public API (used by chat and approvals).
 
 Sessions stay open between calls (a stdio server is one long-lived process) and are dropped when the connector
-is changed, deleted or disabled, or when Autobot stops."""
+is changed, deleted or disabled, or when Vrik stops."""
 from __future__ import annotations
 
 import asyncio

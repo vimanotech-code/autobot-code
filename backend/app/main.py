@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -26,7 +27,16 @@ from .modules.mail import module as mail
 # Every module is self-contained; they only meet here and through ctx.events.
 MODULES = [llm, mail, connectors, channels, approvals, chat]
 
-log = logging.getLogger("autobot")
+log = logging.getLogger("vrik")
+
+
+async def rename_saved_prompt(ctx: Ctx) -> None:
+    """The project was renamed from Autobot to Vrik: a saved system prompt that still uses the old name is updated."""
+    saved = await ctx.get_setting("agent")
+    prompt = saved.get("system_prompt")
+    if isinstance(prompt, str) and re.search(r"\bAutobot\b", prompt):
+        await ctx.set_setting("agent", {**saved, "system_prompt": re.sub(r"\bAutobot\b", "Vrik", prompt)})
+        log.info("saved system prompt: renamed Autobot to Vrik")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -44,6 +54,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+        await rename_saved_prompt(ctx)
         started = [(m, await m.start(ctx)) for m in MODULES if hasattr(m, "start")]
         if generated:
             print(f"\n  Admin token (also saved in {settings.data_dir}/admin_token):\n  {token}\n", flush=True)
@@ -53,7 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         await http.aclose()
         await engine.dispose()
 
-    app = FastAPI(title="Autobot", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="Vrik", version="0.1.0", lifespan=lifespan)
     app.state.ctx = ctx
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["*"],
                        allow_headers=["*"])

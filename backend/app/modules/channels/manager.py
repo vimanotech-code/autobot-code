@@ -10,7 +10,7 @@ from .handler import handle_callback, handle_inbound
 from .telegram import TelegramAdapter
 from .whatsapp import WhatsAppAdapter
 
-log = logging.getLogger("autobot.channels")
+log = logging.getLogger("vrik.channels")
 
 # Secret fields are write-only through the API (never returned).
 SECRET_FIELDS = {"telegram": ["bot_token"], "whatsapp": ["access_token", "app_secret", "verify_token"]}

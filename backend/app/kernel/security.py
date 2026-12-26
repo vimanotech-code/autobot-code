@@ -18,7 +18,7 @@ class Vault:
 
     @classmethod
     def from_settings(cls, settings: Settings) -> "Vault":
-        env_key = os.environ.get("AUTOBOT_SECRET_KEY")
+        env_key = os.environ.get("VRIK_SECRET_KEY") or os.environ.get("AUTOBOT_SECRET_KEY")  # old name still works
         key = env_key or _read_or_create_secret(
             settings.data_dir / "secret.key", lambda: Fernet.generate_key().decode()
         )

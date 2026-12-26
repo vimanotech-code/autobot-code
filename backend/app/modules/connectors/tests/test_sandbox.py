@@ -1,4 +1,4 @@
-"""C1: a local (stdio) MCP server must not be able to read Autobot's secrets.
+"""C1: a local (stdio) MCP server must not be able to read Vrik's secrets.
 
 These tests start a real server process and ask it what it can see, so they check the protection itself rather
 than the configured paths. They need a working bubblewrap and are skipped (with the reason) where it is missing."""
@@ -56,9 +56,9 @@ def test_working_directory_is_private_not_the_backend(probe, client):
 @needs_bwrap
 def test_cannot_read_secret_key_admin_token_or_database(probe, client):
     data = Path(client.ctx.settings.data_dir).resolve()
-    for name in ("secret.key", "admin_token", "autobot.db"):
+    for name in ("secret.key", "admin_token", "vrik.db"):
         real = (data / name).read_bytes().decode(errors="replace")
-        assert real  # the file exists and is readable by Autobot itself
+        assert real  # the file exists and is readable by Vrik itself
         seen = probe("read", path=str(data / name))
         assert seen.startswith("DENIED:"), f"{name} is readable from the connector"
         assert real[:40] not in seen
@@ -67,7 +67,7 @@ def test_cannot_read_secret_key_admin_token_or_database(probe, client):
 
 
 @needs_bwrap
-def test_cannot_write_into_the_autobot_install(probe):
+def test_cannot_write_into_the_vrik_install(probe):
     target = sandbox.INSTALL_DIR / f".planted-{uuid.uuid4().hex}"
     try:
         assert probe("write", path=str(target)).startswith("DENIED:")
@@ -78,13 +78,13 @@ def test_cannot_write_into_the_autobot_install(probe):
 
 @needs_bwrap
 def test_secrets_not_in_environment_nor_readable_from_other_processes(probe, monkeypatch):
-    marker = "autobot-secret-" + uuid.uuid4().hex
-    monkeypatch.setenv("AUTOBOT_SECRET_KEY", marker)
-    monkeypatch.setenv("AUTOBOT_ADMIN_TOKEN", marker)
-    # A stand-in for the Autobot process started with secrets in its environment (putenv alone does not change
+    marker = "vrik-secret-" + uuid.uuid4().hex
+    monkeypatch.setenv("VRIK_SECRET_KEY", marker)
+    monkeypatch.setenv("VRIK_ADMIN_TOKEN", marker)
+    # A stand-in for the Vrik process started with secrets in its environment (putenv alone does not change
     # /proc/<pid>/environ, so a separate process is needed to make this check meaningful).
     decoy = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"],
-                             env={"PATH": "/usr/bin:/bin", "AUTOBOT_SECRET_KEY": marker})
+                             env={"PATH": "/usr/bin:/bin", "VRIK_SECRET_KEY": marker})
     try:
         # Control: without the sandbox, a process of the same user DOES see the secret.
         hits = 0
@@ -95,7 +95,7 @@ def test_secrets_not_in_environment_nor_readable_from_other_processes(probe, mon
                 pass
         assert hits >= 1
         names = probe("env_names")
-        assert "AUTOBOT_SECRET_KEY" not in names and "AUTOBOT_ADMIN_TOKEN" not in names
+        assert "VRIK_SECRET_KEY" not in names and "VRIK_ADMIN_TOKEN" not in names
         assert probe("scan", marker=marker) == "HITS:0"
     finally:
         decoy.kill()
@@ -105,7 +105,7 @@ def test_secrets_not_in_environment_nor_readable_from_other_processes(probe, mon
 @needs_bwrap
 def test_env_files_are_hidden(tmp_path, monkeypatch):
     env_file = tmp_path / ".env"
-    env_file.write_text("AUTOBOT_SECRET_KEY=x\n")
+    env_file.write_text("VRIK_SECRET_KEY=x\n")
     monkeypatch.chdir(tmp_path)  # Settings reads .env from the working directory
     policy = sandbox.policy_for(Settings(data_dir=tmp_path / "data"), "t")
     assert env_file.resolve() in policy.hidden_files
@@ -113,7 +113,7 @@ def test_env_files_are_hidden(tmp_path, monkeypatch):
     sandbox.prepare_workdir(policy.workdir)
     out = subprocess.run(sandbox.wrap(policy, [sys.executable, "-I", "-c", f"print(open({str(env_file)!r}).read())"]),
                          capture_output=True, text=True)
-    assert "AUTOBOT_SECRET_KEY" not in out.stdout
+    assert "VRIK_SECRET_KEY" not in out.stdout
 
 
 def test_default_data_dir_is_the_hidden_one(monkeypatch):
@@ -139,4 +139,4 @@ def test_explicit_opt_out_still_uses_a_private_working_directory(client, monkeyp
                                              "args": ["-I", PROBE], "default_policy": "auto"}).json()
     assert r["last_error"] is None
     text, _ = client.portal.call(call_tool, client.ctx, r["id"], "cwd", {})
-    assert Path(text).resolve() == (tmp_path / "cache" / "autobot" / "mcp" / "plain").resolve()
+    assert Path(text).resolve() == (tmp_path / "cache" / "vrik" / "mcp" / "plain").resolve()

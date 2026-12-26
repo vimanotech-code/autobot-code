@@ -12,7 +12,7 @@ from ..approvals.service import describe
 from ..chat.models import Conversation
 from .models import ChannelConfig
 
-log = logging.getLogger("autobot.notify")
+log = logging.getLogger("vrik.notify")
 
 
 async def notify_target(ctx: Ctx) -> tuple[str, str] | None:

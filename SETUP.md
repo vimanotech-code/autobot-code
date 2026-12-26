@@ -1,4 +1,4 @@
-# Autobot - required tools and run sequence
+# Vrik - required tools and run sequence
 
 ## 1. Required tools
 
@@ -6,11 +6,11 @@
 |---|---|---|
 | Python | 3.10+ | Backend (FastAPI) |
 | pip + venv | bundled with Python | Backend dependencies |
-| Node.js | **>= 22** | Building / developing the Angular frontend (not needed to run an already built `frontend/dist`); also runs `npx …` MCP connectors. Start Autobot from a shell where `node`/`npx` is the new version (`nvm use 26`), or give the connector the full path to `npx`. |
+| Node.js | **>= 22** | Building / developing the Angular frontend (not needed to run an already built `frontend/dist`); also runs `npx …` MCP connectors. Start Vrik from a shell where `node`/`npx` is the new version (`nvm use 26`), or give the connector the full path to `npx`. |
 | npm | 11.x (`packageManager: npm@11.21.3`) | Frontend dependencies |
 | bash, curl | any | `start.sh` / `dev.sh` |
 | Google Chrome (or Playwright Chromium) | any current | Web search/browsing in chat. Without Chrome run `backend/.venv/bin/playwright install chromium` once. |
-| bubblewrap (`bwrap`) | any | Sandbox for local (stdio) MCP connectors; Linux only. `sudo apt install bubblewrap`. Without it local connectors refuse to start (or set `AUTOBOT_MCP_SANDBOX=false`, not recommended). |
+| bubblewrap (`bwrap`) | any | Sandbox for local (stdio) MCP connectors; Linux only. `sudo apt install bubblewrap`. Without it local connectors refuse to start (or set `VRIK_MCP_SANDBOX=false`, not recommended). |
 
 Check what you have:
 
@@ -107,5 +107,5 @@ cd backend
 
 ## 6. Optional environment variables (`backend/.env`, see `.env.example`)
 
-`AUTOBOT_ADMIN_TOKEN`, `AUTOBOT_PUBLIC_URL`, `AUTOBOT_DATA_DIR`, `AUTOBOT_SECRET_KEY`,
-`AUTOBOT_MAIL_POLL_SECONDS`, `AUTOBOT_MAX_AGENT_STEPS`. All are optional.
+`VRIK_ADMIN_TOKEN`, `VRIK_PUBLIC_URL`, `VRIK_DATA_DIR`, `VRIK_SECRET_KEY`,
+`VRIK_MAIL_POLL_SECONDS`, `VRIK_MAX_AGENT_STEPS`. All are optional.

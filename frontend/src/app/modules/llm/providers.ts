@@ -5,7 +5,7 @@ import { LlmApi } from './api';
 import { ModelRefreshRow, Provider, ProviderInput, ProviderKind } from './models';
 import { Toasts } from '../../core/ui';
 
-const blank = (): ProviderInput & { id?: number } => ({ name: '', kind: 'openai', base_url: '', api_key: '', default_model: '', enabled: true });
+const blank = (): ProviderInput & { id?: number } => ({ name: '', kind: 'openai', base_url: '', api_key: '', default_model: '', enabled: true, max_connector_tools: null });
 
 @Component({
   selector: 'app-providers',
@@ -56,7 +56,8 @@ const blank = (): ProviderInput & { id?: number } => ({ name: '', kind: 'openai'
         </div>
         <p class="hint">Default model: <code>{{ p.default_model || '—' }}</code> ·
           {{ p.has_api_key ? 'key ' + p.api_key_hint : 'no API key' }}
-          @if (p.base_url) { · <code>{{ p.base_url }}</code> }</p>
+          @if (p.base_url) { · <code>{{ p.base_url }}</code> }
+          @if (p.max_connector_tools !== null) { · at most {{ p.max_connector_tools }} connector tools }</p>
         @if (results()[p.id]; as r) { <div class="banner" [class.ok]="r.ok" [class.err]="!r.ok" role="status">{{ r.message }}</div> }
       </div>
     } @empty {
@@ -98,6 +99,14 @@ const blank = (): ProviderInput & { id?: number } => ({ name: '', kind: 'openai'
         </div>
         @if (fetchError()) { <div class="banner err" role="status">{{ fetchError() }}</div> }
         @else if (models().length) { <span class="hint">{{ models().length }} models found, newest first.</span> }
+      </div>
+      <div class="field" style="max-width: 420px">
+        <label for="pt">Most connector tools for this provider</label>
+        <input id="pt" class="input" type="number" min="0" max="128" placeholder="Same as Settings → Assistant"
+               [ngModel]="form().max_connector_tools" (ngModelChange)="patch({ max_connector_tools: toLimit($event) })" />
+        <span class="hint">Leave empty to use the assistant setting. Every tool's description is part of each message the
+          model must read first, so a model running on this computer's processor gets much faster with fewer tools
+          (try 5; 0 turns connector tools off for it).</span>
       </div>
       <div class="row">
         <label class="row" style="gap: 8px"><span class="switch"><input type="checkbox" [ngModel]="form().enabled" (ngModelChange)="patch({ enabled: $event })" /><span></span></span> Enabled</label>
@@ -167,10 +176,17 @@ export class ProvidersPage {
     if (v === '__custom__') { this.customModel.set(true); this.patch({ default_model: '' }); } else this.patch({ default_model: v });
   }
 
+  /** The limit field: empty means "use the assistant setting" (null); otherwise a whole number 0–128. */
+  protected toLimit(v: unknown): number | null {
+    if (v === null || v === undefined || v === '') return null;
+    const n = Math.round(Number(v));
+    return Number.isFinite(n) ? Math.min(128, Math.max(0, n)) : null;
+  }
+
   protected patch(v: Partial<ProviderInput>): void { this.form.update((f) => ({ ...f, ...v })); }
 
   protected edit(p: Provider): void {
-    this.form.set({ id: p.id, name: p.name, kind: p.kind, base_url: p.base_url || this.defaultUrl(p.kind), api_key: '', default_model: p.default_model ?? '', enabled: p.enabled });
+    this.form.set({ id: p.id, name: p.name, kind: p.kind, base_url: p.base_url || this.defaultUrl(p.kind), api_key: '', default_model: p.default_model ?? '', enabled: p.enabled, max_connector_tools: p.max_connector_tools });
     this.models.set([]); this.fetchError.set(''); this.customModel.set(false); this.storedKey.set(p.has_api_key);
     this.fetchModels();
     window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
@@ -182,7 +198,7 @@ export class ProvidersPage {
 
   protected async save(): Promise<void> {
     const f = this.form();
-    const body: ProviderInput = { name: f.name.trim(), kind: f.kind, base_url: f.base_url?.trim() || null, default_model: f.default_model?.trim() || null, enabled: f.enabled };
+    const body: ProviderInput = { name: f.name.trim(), kind: f.kind, base_url: f.base_url?.trim() || null, default_model: f.default_model?.trim() || null, enabled: f.enabled, max_connector_tools: f.max_connector_tools };
     if (f.api_key) body.api_key = f.api_key; // omitted = keep the stored key
     try {
       if (f.id) await this.api.updateProvider(f.id, body); else await this.api.createProvider(body);
@@ -216,7 +232,7 @@ export class ProvidersPage {
     const p = this.providers().find((x) => x.id === r.id);
     if (!p) return;
     try {
-      await this.api.updateProvider(p.id, { name: p.name, kind: p.kind, base_url: p.base_url, default_model: model, enabled: p.enabled });
+      await this.api.updateProvider(p.id, { name: p.name, kind: p.kind, base_url: p.base_url, default_model: model, enabled: p.enabled, max_connector_tools: p.max_connector_tools });
       this.providers.set(await this.api.providers());
       this.refresh.update((l) => l.map((x) => (x.id === r.id ? { ...x, default_model: model, default_listed: true } : x)));
       this.toasts.ok(`${p.name}: default is now ${model}`);

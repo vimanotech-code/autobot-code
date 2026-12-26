@@ -12,7 +12,7 @@ else
   while ! port_free "$PORT"; do PORT=$((PORT + 1)); done
   [ "$PORT" != 8181 ] && echo "Port 8181 is busy, using $PORT instead."
 fi
-export AUTOBOT_PUBLIC_URL="${AUTOBOT_PUBLIC_URL:-http://localhost:$PORT}"
+export VRIK_PUBLIC_URL="${VRIK_PUBLIC_URL:-${AUTOBOT_PUBLIC_URL:-http://localhost:$PORT}}"  # AUTOBOT_*: old name
 
 if [ ! -d backend/.venv ]; then
   python3 -m venv backend/.venv

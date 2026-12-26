@@ -33,24 +33,24 @@ uncertain (never retried; reported as "outcome unknown"). Calls carry `_meta["io
 Approved calls are re-checked first (`recheck_approval`: switches, connector uid and `config_version`, tool still
 present, not blocked, not off, definition hash, arguments); a mismatch means the request is `invalidated`.
 
-**Limits.** One reply: 4 MiB (HTTP body, SSE stream or stdio line). Timeouts: `AUTOBOT_MCP_INIT_TIMEOUT` (60 s) and
-`AUTOBOT_MCP_CALL_TIMEOUT` (120 s); a timed-out or stopped call sends `notifications/cancelled`. Error text keeps at
+**Limits.** One reply: 4 MiB (HTTP body, SSE stream or stdio line). Timeouts: `VRIK_MCP_INIT_TIMEOUT` (60 s) and
+`VRIK_MCP_CALL_TIMEOUT` (120 s); a timed-out or stopped call sends `notifications/cancelled`. Error text keeps at
 most 300 bytes of an HTTP error body and the last 20 × 300-char stderr lines, with header and env values redacted.
 Per message, chat offers at most `max_connector_tools` tools (default 40) and runs at most
 `max_connector_calls_per_turn` calls (default 20); both are agent settings.
 
 **Process lifecycle.** A stdio server leads its own process group. Closing it closes stdin, waits, then sends SIGTERM
-and finally SIGKILL to that group (never to Autobot's own), so processes it started stop too. Inside the sandbox the
+and finally SIGKILL to that group (never to Vrik's own), so processes it started stop too. Inside the sandbox the
 PID namespace also ends with the server, which catches processes that left the group.
 
 Headers and environment variables are encrypted at rest and never returned by the API (only their names). A stdio
-server inherits only `PATH`, `HOME`, locale and similar basics from Autobot, plus the variables set on the connector.
+server inherits only `PATH`, `HOME`, locale and similar basics from Vrik, plus the variables set on the connector.
 
 **Sandbox (Linux, bubblewrap).** Every stdio server starts inside `bwrap` with its own mount and PID namespaces:
-Autobot's data directory (`secret.key`, `admin_token`, the database) is replaced by an empty read-only tmpfs, `.env`
-files by `/dev/null`, the Autobot install directory is read-only, `/proc` only shows the sandbox's own processes (so
-secrets in Autobot's environment cannot be read from `/proc/<pid>/environ`), and the working directory is a private
-`~/.cache/autobot/mcp/<name>`. Without `bwrap` local connectors refuse to start; `AUTOBOT_MCP_SANDBOX=false` runs
+Vrik's data directory (`secret.key`, `admin_token`, the database) is replaced by an empty read-only tmpfs, `.env`
+files by `/dev/null`, the Vrik install directory is read-only, `/proc` only shows the sandbox's own processes (so
+secrets in Vrik's environment cannot be read from `/proc/<pid>/environ`), and the working directory is a private
+`~/.cache/vrik/mcp/<name>`. Without `bwrap` local connectors refuse to start; `VRIK_MCP_SANDBOX=false` runs
 them unsandboxed (only for trusted servers on systems without bubblewrap).
 
 **Not isolated (by design, so servers stay useful):** the rest of the user's files (the home directory, including

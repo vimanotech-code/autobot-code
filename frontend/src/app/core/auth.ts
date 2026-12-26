@@ -3,7 +3,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
 
-const KEY = 'autobot.token';
+const KEY = 'vrik.token';
 
 @Injectable({ providedIn: 'root' })
 export class Auth {

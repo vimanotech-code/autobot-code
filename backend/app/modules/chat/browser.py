@@ -26,7 +26,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from ...kernel.context import Ctx
 from . import web_settings
 
-log = logging.getLogger("autobot.browser")
+log = logging.getLogger("vrik.browser")
 
 Emit = Callable[[dict], Awaitable[None]]
 
@@ -136,14 +136,14 @@ class Narrator:
 
 # ---------------- page snapshot ----------------
 SNAPSHOT_JS = """(max) => {
-  document.querySelectorAll('[data-autobot-ref]').forEach(e => e.removeAttribute('data-autobot-ref'));
+  document.querySelectorAll('[data-vrik-ref]').forEach(e => e.removeAttribute('data-vrik-ref'));
   const sel = 'a[href], button, input:not([type=hidden]), textarea, select, [role=button], [role=link], [role=tab], [contenteditable=true]';
   const els = [];
   for (const el of document.querySelectorAll(sel)) {
     const r = el.getBoundingClientRect(), st = getComputedStyle(el);
     if (r.width < 2 || r.height < 2 || st.visibility === 'hidden' || st.display === 'none') continue;
     const ref = els.length + 1;
-    el.setAttribute('data-autobot-ref', String(ref));
+    el.setAttribute('data-vrik-ref', String(ref));
     const label = (el.innerText || el.value || el.getAttribute('aria-label') || el.getAttribute('placeholder')
                    || el.getAttribute('title') || el.getAttribute('alt') || '').trim().replace(/\\s+/g, ' ').slice(0, 80);
     els.push({ref, tag: el.tagName.toLowerCase(), type: el.getAttribute('type') || '', label, href: el.href || ''});
@@ -349,7 +349,7 @@ class BrowserSession:
         elif action in ("click", "type", "press_enter"):
             if ref is None:
                 raise BrowserError(f"'{action}' needs the element number from the latest page listing.")
-            loc = page.locator(f'[data-autobot-ref="{int(ref)}"]')
+            loc = page.locator(f'[data-vrik-ref="{int(ref)}"]')
             if await loc.count() == 0:
                 raise BrowserError(f"Element [{ref}] is not on the page any more. Use the numbers from the latest listing.")
             el = await loc.first.evaluate(ELEMENT_INFO_JS)

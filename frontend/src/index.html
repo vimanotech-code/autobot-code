@@ -2,12 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Autobot</title>
+  <title>Vrik</title>
   <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23c96442'/%3E%3Ccircle cx='11' cy='15' r='2.5' fill='white'/%3E%3Ccircle cx='21' cy='15' r='2.5' fill='white'/%3E%3Crect x='10' y='21' width='12' height='2' rx='1' fill='white'/%3E%3C/svg%3E">
-  <script>try{var t=localStorage.getItem('autobot.theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+  <script>try{
+    // Renamed from Autobot: carry the old browser keys over once (login, theme, model choice, activity panel).
+    ['token','theme','pick','activity'].forEach(function(k){var o=localStorage.getItem('autobot.'+k);
+      if(o!==null){if(localStorage.getItem('vrik.'+k)===null)localStorage.setItem('vrik.'+k,o);localStorage.removeItem('autobot.'+k)}});
+    var t=localStorage.getItem('vrik.theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body>
   <app-root></app-root>

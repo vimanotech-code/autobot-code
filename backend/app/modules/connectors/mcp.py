@@ -1,6 +1,6 @@
 """A small Model Context Protocol client: JSON-RPC 2.0 over Streamable HTTP or a local process's stdio.
 
-Only what Autobot needs as a host: initialize, tools/list (with pagination), tools/call, and polite answers to
+Only what Vrik needs as a host: initialize, tools/list (with pagination), tools/call, and polite answers to
 the few requests a server may send back (ping; everything else is declined)."""
 from __future__ import annotations
 
@@ -18,15 +18,15 @@ import httpx
 
 from .sandbox import SandboxError, SandboxPolicy, prepare_workdir, wrap
 
-log = logging.getLogger("autobot.mcp")
+log = logging.getLogger("vrik.mcp")
 
 PROTOCOL_VERSION = "2025-06-18"
-CLIENT_INFO = {"name": "autobot", "version": "0.1.0"}
+CLIENT_INFO = {"name": "vrik", "version": "0.1.0"}
 INIT_TIMEOUT = 60  # first start of an `npx …` server may download packages
 CALL_TIMEOUT = 120
 MAX_MESSAGE_BYTES = 4 * 1024 * 1024  # one reply (HTTP body or stdio line); larger ones are refused
 STDERR_LINES, STDERR_LINE_CHARS = 20, 300
-# Variables a stdio server inherits from Autobot. Everything else (AUTOBOT_SECRET_KEY, cloud credentials…) stays
+# Variables a stdio server inherits from Vrik. Everything else (VRIK_SECRET_KEY, cloud credentials…) stays
 # private unless the connector's own environment sets it.
 INHERITED_ENV = ("PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TMPDIR", "SHELL", "TERM", "NVM_DIR",
                  "SYSTEMROOT", "APPDATA", "LOCALAPPDATA", "PROGRAMFILES", "USERPROFILE")
@@ -222,7 +222,7 @@ class HttpSession(Session):
         for m in msg if isinstance(msg, list) else [msg]:
             if isinstance(m, dict) and m.get("id") == rid and ("result" in m or "error" in m):
                 return m
-        return None  # a notification or a server request: Autobot asks for nothing, so it is ignored
+        return None  # a notification or a server request: Vrik asks for nothing, so it is ignored
 
     async def close(self) -> None:
         if self.session_id:
@@ -343,7 +343,7 @@ class StdioSession(Session):
 
     def _kill_group(self, sig: int) -> None:
         """Signal the server's own process group (it leads a new session, so its group id is its pid). Never the
-        group Autobot itself is in."""
+        group Vrik itself is in."""
         if not self.proc:
             return
         pgid = self.proc.pid
